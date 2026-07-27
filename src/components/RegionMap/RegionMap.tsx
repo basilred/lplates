@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { ComposableMap, Geographies, Geography, ZoomableGroup, ProjectionFunction } from 'react-simple-maps';
-import { geoMercator } from 'd3-geo';
+import { geoMercator, type GeoProjection } from 'd3-geo';
 import { feature } from 'topojson-client';
 import type { Topology } from 'topojson-specification';
 import type { Feature, FeatureCollection, GeometryObject } from 'geojson';
 import { MAP_CONFIG } from '../../utils/mapUtils';
+import GeoMap from './GeoMap';
 import './RegionMap.css';
 
 interface RegionMapProps {
@@ -15,8 +15,9 @@ interface RegionMapProps {
 const RegionMap: React.FC<RegionMapProps> = ({ country, mapName }) => {
   const config = MAP_CONFIG[country];
   const [geoData, setGeoData] = useState<Topology | null>(null);
-  const [projection, setProjection] = useState<ProjectionFunction | null>(null);
-  const [mapCenter, setMapCenter] = useState<[number, number]>([0, 0]);
+  const [projection, setProjection] = useState<GeoProjection | null>(null);
+  const [features, setFeatures] = useState<Feature[]>([]);
+  const [panOffset, setPanOffset] = useState<[number, number]>([0, 0]);
   const [zoom, setZoom] = useState(1);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -33,6 +34,7 @@ const RegionMap: React.FC<RegionMapProps> = ({ country, mapName }) => {
 
   const handleReset = () => {
     setZoom(1);
+    setPanOffset([0, 0]);
   };
 
   const highlightedRegion = mapName;
@@ -42,6 +44,8 @@ const RegionMap: React.FC<RegionMapProps> = ({ country, mapName }) => {
 
     setLoading(true);
     setError(false);
+    setPanOffset([0, 0]);
+    setZoom(1);
 
     fetch(config.url)
       .then(res => {
@@ -55,8 +59,9 @@ const RegionMap: React.FC<RegionMapProps> = ({ country, mapName }) => {
           const objectName = Object.keys(data.objects)[0] as string;
           const geoObject = data.objects[objectName];
           const collection = feature(data, geoObject) as unknown as FeatureCollection<GeometryObject>;
-          const features = collection.features;
-          const targetFeature = features.find((f: Feature) =>
+          setFeatures(collection.features as Feature[]);
+
+          const targetFeature = collection.features.find((f: Feature) =>
             f.properties?.name === highlightedRegion ||
             f.properties?.['hc-key'] === highlightedRegion ||
             f.properties?.['hc-a2'] === highlightedRegion ||
@@ -72,12 +77,6 @@ const RegionMap: React.FC<RegionMapProps> = ({ country, mapName }) => {
           }
 
           setProjection(() => newProjection);
-          if (newProjection.invert) {
-            const inverted = newProjection.invert([400, 200]);
-            if (inverted) {
-              setMapCenter(inverted);
-            }
-          }
         } catch (e) {
           setError(true);
         }
@@ -95,7 +94,7 @@ const RegionMap: React.FC<RegionMapProps> = ({ country, mapName }) => {
   return (
     <div className={`RegionMap ${loading ? 'RegionMap_loading' : ''} ${error ? 'RegionMap_error' : ''}`}>
       {loading && <div className="RegionMap-Loader"></div>}
-      {!loading && !error && geoData && projection && (
+      {!loading && !error && geoData && projection && features.length > 0 && (
         <>
           <div className="RegionMap-Controls">
             <button
@@ -124,39 +123,17 @@ const RegionMap: React.FC<RegionMapProps> = ({ country, mapName }) => {
               −
             </button>
           </div>
-          <ComposableMap
+          <GeoMap
+            features={features}
             projection={projection}
             width={800}
             height={400}
+            highlightedRegion={highlightedRegion}
+            zoom={zoom}
+            panOffset={panOffset}
+            onPan={setPanOffset}
             className="RegionMap-Canvas"
-          >
-            <ZoomableGroup
-              zoom={zoom}
-              center={mapCenter}
-              maxZoom={5}
-              minZoom={0.2}
-            >
-              <Geographies geography={geoData}>
-                {({ geographies }) =>
-                  geographies.map((geo) => {
-                    const isHighlighted =
-                      geo.properties.name === highlightedRegion ||
-                      geo.properties['hc-key'] === highlightedRegion ||
-                      geo.properties['hc-a2'] === highlightedRegion ||
-                      geo.properties['alt-name']?.includes(highlightedRegion);
-
-                    return (
-                      <Geography
-                        key={geo.rsmKey}
-                        geography={geo}
-                        className={`RegionMap-Geography ${isHighlighted ? 'RegionMap-Geography_highlighted' : ''}`}
-                      />
-                    );
-                  })
-                }
-              </Geographies>
-            </ZoomableGroup>
-          </ComposableMap>
+          />
         </>
       )}
       {error && <div className="RegionMap-Fallback">🗺️</div>}

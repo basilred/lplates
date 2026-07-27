@@ -26,19 +26,19 @@ test.describe('Region Map visualization', () => {
     await appPage.searchPlate('A123BC77');
     await appPage.waitForResults();
     
-    const zoomableGroup = page.locator('.rsm-zoomable-group');
-    const initialTransform = await zoomableGroup.getAttribute('transform');
+    const mapGroup = page.locator('svg.RegionMap-Canvas > g');
+    const initialTransform = await mapGroup.getAttribute('transform') || '';
     
     // Zoom in
     await page.locator('button[aria-label="Zoom in"]').click();
-    await page.waitForTimeout(300); // Wait for transition
-    const zoomedInTransform = await zoomableGroup.getAttribute('transform');
+    await page.waitForTimeout(300);
+    const zoomedInTransform = await mapGroup.getAttribute('transform') || '';
     expect(zoomedInTransform).not.toBe(initialTransform);
     
     // Zoom out
     await page.locator('button[aria-label="Zoom out"]').click();
     await page.waitForTimeout(300);
-    const zoomedOutTransform = await zoomableGroup.getAttribute('transform');
+    const zoomedOutTransform = await mapGroup.getAttribute('transform') || '';
     expect(zoomedOutTransform).not.toBe(zoomedInTransform);
   });
 
@@ -46,8 +46,8 @@ test.describe('Region Map visualization', () => {
     await appPage.searchPlate('A123BC77');
     await appPage.waitForResults();
     
-    const zoomableGroup = page.locator('.rsm-zoomable-group');
-    const initialTransform = await zoomableGroup.getAttribute('transform');
+    const mapGroup = page.locator('svg.RegionMap-Canvas > g');
+    const initialTransform = await mapGroup.getAttribute('transform') || '';
     
     // Изменяем масштаб
     await page.locator('button[aria-label="Zoom in"]').click();
@@ -57,7 +57,7 @@ test.describe('Region Map visualization', () => {
     await page.locator('button[aria-label="Reset zoom"]').click();
     await page.waitForTimeout(300);
     
-    const finalTransform = await zoomableGroup.getAttribute('transform');
+    const finalTransform = await mapGroup.getAttribute('transform') || '';
     expect(finalTransform).toBe(initialTransform);
   });
 

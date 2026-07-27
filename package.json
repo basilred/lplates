@@ -20,10 +20,8 @@
   },
   "dependencies": {
     "d3-geo": "^3.1.1",
-    "prop-types": "^15.8.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-simple-maps": "^3.0.0",
     "tesseract.js": "^7.0.0",
     "topojson-client": "^3.1.0"
   },
@@ -33,7 +31,6 @@
     "@types/node": "^25.6.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "@types/react-simple-maps": "^3.0.6",
     "@types/topojson-client": "^3.1.5",
     "@vitejs/plugin-basic-ssl": "^2.3.0",
     "@vitejs/plugin-react": "^4.3.4",
