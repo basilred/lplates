@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.10.2](https://github.com/basilred/lplates/compare/v2.10.1...v2.10.2) (2026-07-27)
+
+
+### Bug Fixes
+
+* remove @tensorflow/tfjs, strengthen TypeScript strictness (closes [#71](https://github.com/basilred/lplates/issues/71)) ([#74](https://github.com/basilred/lplates/issues/74)) ([f88919a](https://github.com/basilred/lplates/commit/f88919abad6722bdeb70aa00b868d28919af7e32))
+* replace react-simple-maps with custom d3-geo implementation ([#77](https://github.com/basilred/lplates/issues/77)) ([fb20021](https://github.com/basilred/lplates/commit/fb20021e14dcf6ed357e1284c90628bb0040f3d9)), closes [#67](https://github.com/basilred/lplates/issues/67)
+
 ## [2.10.1](https://github.com/basilred/lplates/compare/v2.10.0...v2.10.1) (2026-05-23)
 
 
