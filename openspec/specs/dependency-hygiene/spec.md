@@ -11,11 +11,17 @@ Every dependency in `dependencies` (not `devDependencies`) in `package.json` SHA
 #### Scenario: prop-types is unused
 - **WHEN** `src/` is searched for any import matching `prop-types` or `PropTypes`
 - **THEN** no imports SHALL be found
-- **AND** the dependency SHALL be removed from `package.json`
+- **AND** `prop-types` SHALL NOT be in `dependencies` in `package.json`
+
+#### Scenario: react-simple-maps is unused
+- **WHEN** `src/` is searched for any import matching `react-simple-maps`
+- **THEN** no imports SHALL be found
+- **AND** `react-simple-maps` SHALL NOT be in `dependencies` in `package.json`
+- **AND** `@types/react-simple-maps` SHALL NOT be in `devDependencies` in `package.json`
 
 ### Requirement: Bundle size SHALL be verifiably smaller
 After removing unused dependencies, the production bundle size SHALL be measurably reduced.
 
 #### Scenario: bundle size is reduced
 - **WHEN** `npm run build` succeeds
-- **THEN** the resulting bundle SHALL be smaller than before the change (at minimum by the size of `@tensorflow/tfjs`)
+- **THEN** the resulting bundle SHALL be smaller than before the change (at minimum by the sizes of `react-simple-maps` and `prop-types`)
