@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parsePlate } from './plateParser';
+import { parsePlate, getCountryOrder } from './plateParser';
 
 describe('parsePlate', () => {
   describe('RU (Russia) plates', () => {
@@ -69,6 +69,26 @@ describe('parsePlate', () => {
 
     it('should handle Cyrillic characters', () => {
       expect(parsePlate('1234 АВ-7').by).toEqual(['7']);
+    });
+  });
+
+  describe('Shared registry formats', () => {
+    it('parses legacy UA plate and exposes DE hypothesis without breaking generic', () => {
+      const legacy = parsePlate('00093XM');
+      expect(legacy.ua).toEqual(['XM']);
+      expect(legacy.generic).toContain('00093XM');
+      const de = parsePlate('BAB123');
+      expect(de.de).toBeUndefined();
+      expect(de.generic).toContain('BAB123');
+    });
+
+    it('orders country context hypotheses', () => {
+      expect(
+        getCountryOrder([
+          { country: 'ua', confidence: 0.99, priority: 20 },
+          { country: 'ru', confidence: 0.9, priority: 10 },
+        ])
+      ).toEqual(['ua', 'ru']);
     });
   });
 

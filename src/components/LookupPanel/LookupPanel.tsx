@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useCallback, useContext, lazy, Suspense, useDeferredValue } from 'react';
 import { IData, IDataList } from '../../interfaces';
-import { parsePlate } from '../../utils/plateParser';
+import { getCountryOrder, parsePlate } from '../../utils/plateParser';
+import type { CountryHypothesis } from '../../utils/plateFormats';
 import { getCountryFlag, getCountryLabel } from '../../utils/countryUtils';
 import { useRegionData } from '../../hooks/useRegionData';
 import LanguageContext from '../../contexts/LanguageContext';
@@ -17,6 +18,7 @@ interface LookupPanelProps {
   onToggleFlags: () => void;
   onActiveChange?: (isActive: boolean) => void;
   externalQuery?: string;
+  externalHypotheses?: CountryHypothesis[];
   onScanClick?: () => void;
   onMatchFound?: () => void;
 }
@@ -29,6 +31,7 @@ const LookupPanel: React.FC<LookupPanelProps> = React.memo(({
   onToggleFlags, 
   onActiveChange, 
   externalQuery,
+  externalHypotheses,
   onScanClick,
   onMatchFound
 }) => {
@@ -36,6 +39,7 @@ const LookupPanel: React.FC<LookupPanelProps> = React.memo(({
   const { t } = languageContext || DEFAULT_CONTEXT;
 
   const [query, setQuery] = useState('');
+  const [contextHypotheses, setContextHypotheses] = useState<CountryHypothesis[]>([]);
   const [history, setHistory] = useState<string[]>(() => {
     const saved = localStorage.getItem(STORAGE_KEY);
     return saved ? JSON.parse(saved) : [];
@@ -46,6 +50,7 @@ const LookupPanel: React.FC<LookupPanelProps> = React.memo(({
   const { codeIndex } = useRegionData(data);
 
   const handleInputChange = useCallback((value: string) => {
+    setContextHypotheses([]);
     setQuery(prev => {
       const wasActive = prev.length > 0;
       const isNowActive = value.length > 0;
@@ -57,36 +62,48 @@ const LookupPanel: React.FC<LookupPanelProps> = React.memo(({
     });
   }, [onActiveChange]);
 
-  // Sync external query (e.g. from OCR scanner)
+  // Sync external query and its OCR country hypotheses (capture context).
   React.useEffect(() => {
     if (externalQuery) {
-      handleInputChange(externalQuery);
+      setQuery(externalQuery);
+      setContextHypotheses(externalHypotheses ?? []);
+      onActiveChange?.(true);
     }
-  }, [externalQuery, handleInputChange]);
+  }, [externalQuery, externalHypotheses, onActiveChange]);
 
   const deferredQuery = useDeferredValue(query);
 
   const deferredDataList = useMemo(() => {
     if (!deferredQuery.trim()) return [];
     
-    const matchingItems = new Set<IDataList>();
-    const potentials = parsePlate(deferredQuery);
-    
-    Object.entries(potentials).forEach(([country, codes]) => {
-      (codes as string[])?.forEach((code: string) => {
+    const matchingItems: IDataList[] = [];
+    const seen = new Set<IDataList>();
+    const candidates = parsePlate(deferredQuery);
+    const resultMap = candidates as unknown as Record<string, string[] | undefined>;
+    const addItems = (codes: string[] | undefined, country?: string) => {
+      (codes ?? []).forEach((code) => {
         const items = codeIndex.get(code);
-        if (items) {
-          items.forEach(item => {
-            if (country === 'generic' || item.country === country) {
-              matchingItems.add(item);
-            }
-          });
-        }
+        items?.forEach((item) => {
+          if (!seen.has(item) && (!country || item.country === country)) {
+            seen.add(item);
+            matchingItems.push(item);
+          }
+        });
       });
-    });
-    
-    return Array.from(matchingItems);
-  }, [deferredQuery, codeIndex]);
+    };
+    const contextOrder = getCountryOrder(contextHypotheses);
+    const countryOrder = Array.from(
+      new Set([
+        ...contextOrder,
+        ...Object.keys(resultMap).filter((country) => country !== 'generic'),
+      ])
+    );
+    for (const country of countryOrder) {
+      addItems(resultMap[country], country);
+    }
+    addItems(resultMap.generic);
+    return matchingItems;
+  }, [deferredQuery, codeIndex, contextHypotheses]);
 
   // side-effect: save to history (rerender-derived-state-no-effect)
   React.useEffect(() => {

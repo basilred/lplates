@@ -90,7 +90,9 @@ export const parsePlateRegion = (text: string, country: string): string | null =
   }
   if (country === 'ua') {
     const match = normalized.match(/^[A-Z]{2}\d{4}[A-Z]{2}$/);
-    return match ? normalized.slice(0, 2) : null;
+    if (match) return normalized.slice(0, 2);
+    const legacy = normalized.match(/^\d{5}([A-Z]{2})$/);
+    return legacy ? legacy[1] : null;
   }
   if (country === 'cz') {
     const match = normalized.match(/^\d([A-Z])[\dA-Z]\d{4}$/);
@@ -102,5 +104,14 @@ export const parsePlateRegion = (text: string, country: string): string | null =
   }
   return null;
 };
+
+export interface PlateCaptureContext {
+  country?: string;
+  hypotheses: CountryHypothesis[];
+}
+
+export const prioritizeCountries = (
+  hypotheses?: ReadonlyArray<Pick<CountryHypothesis, 'country'>>
+): string[] => Array.from(new Set((hypotheses ?? []).map((item) => item.country)));
 
 export const SUPPORTED_FORMAT_COUNTRIES = compiled.map((entry) => entry.country);

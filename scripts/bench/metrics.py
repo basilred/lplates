@@ -129,7 +129,13 @@ def _metrics_for_group(
             exact_hits += 1
         edit_total += levenshtein(got, expected)
         reference_chars += len(expected)
-        hypotheses = [item["country"] for item in registry.hypotheses(got)]
+        predicted_hypotheses = prediction.get("countryHypotheses")
+        if isinstance(predicted_hypotheses, list) and predicted_hypotheses:
+            hypotheses = [str(country) for country in predicted_hypotheses]
+        elif prediction.get("predictedCountry"):
+            hypotheses = [str(prediction.get("predictedCountry"))]
+        else:
+            hypotheses = [item["country"] for item in registry.hypotheses(got)]
         expected_country = entry.get("country")
         if hypotheses:
             if hypotheses[0] == expected_country:
@@ -219,7 +225,13 @@ def _failures(
             continue
         expected = normalize_plate(entry.get("expected", ""))
         exact = got == expected
-        hypotheses = [item["country"] for item in registry.hypotheses(got)]
+        predicted_hypotheses = prediction.get("countryHypotheses")
+        if isinstance(predicted_hypotheses, list) and predicted_hypotheses:
+            hypotheses = [str(country) for country in predicted_hypotheses]
+        elif prediction.get("predictedCountry"):
+            hypotheses = [str(prediction.get("predictedCountry"))]
+        else:
+            hypotheses = [item["country"] for item in registry.hypotheses(got)]
         country_ok = bool(hypotheses and hypotheses[0] == entry.get("country"))
         if exact and country_ok:
             continue
@@ -242,6 +254,8 @@ def _failures(
                 "category": category,
                 "stable": bool(prediction.get("stable")),
                 "timeout": bool(prediction.get("timedOut")),
+                "predictedCountry": prediction.get("predictedCountry"),
+                "countryHypotheses": prediction.get("countryHypotheses") or [],
                 "cer": round(
                     levenshtein(got, expected) / max(1, len(expected)), 6
                 ),

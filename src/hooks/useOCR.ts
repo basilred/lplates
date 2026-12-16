@@ -2,13 +2,14 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { prepareVideoFrame } from '../utils/roiPreprocessor';
 import { recognizeGlyphs } from '../utils/charMiniCnn';
-import { getHypotheses, normalizePlateText } from '../utils/plateFormats';
+import { getHypotheses, normalizePlateText, type CountryHypothesis } from '../utils/plateFormats';
 
 export interface OCRResult {
   text: string;
   confidence: number;
   isStable: boolean;
   country?: string;
+  hypotheses?: CountryHypothesis[];
   plateImage?: ImageData;
 }
 
@@ -18,12 +19,14 @@ export interface OCRTestResultDetail {
   isStable: boolean;
   timestamp: number;
   country?: string;
+  hypotheses?: string[];
 }
 
 interface FrameCandidate {
   text: string;
   conf: number;
   minConf: number;
+  country?: string;
 }
 
 const CONSENSUS_THRESHOLD = 2;
@@ -165,12 +168,14 @@ export const useOCR = (
             confidence,
             isStable: false,
             country,
+            hypotheses,
             plateImage: frame.plateImage,
           });
           resultsBufferRef.current.push({
             text: cleanText,
             conf: confidence,
             minConf: minConfidence,
+            country,
           });
           if (resultsBufferRef.current.length > MAX_BUFFER_SIZE) {
             resultsBufferRef.current.shift();
@@ -178,22 +183,39 @@ export const useOCR = (
 
           const counts: Record<
             string,
-            { count: number; sumConf: number; minConf: number }
+            {
+              count: number;
+              sumConf: number;
+              minConf: number;
+              countryCounts: Record<string, number>;
+            }
           > = {};
           for (const candidate of resultsBufferRef.current) {
             const entry = counts[candidate.text] ?? {
               count: 0,
               sumConf: 0,
               minConf: 1,
+              countryCounts: {},
             };
             entry.count++;
             entry.sumConf += candidate.conf;
             entry.minConf = Math.min(entry.minConf, candidate.minConf);
+            if (candidate.country) {
+              entry.countryCounts[candidate.country] =
+                (entry.countryCounts[candidate.country] ?? 0) + 1;
+            }
             counts[candidate.text] = entry;
           }
 
           const candidates = Object.keys(counts);
           candidates.sort((a, b) => counts[b].count - counts[a].count);
+          const agreedCountryFor = (text: string): string | undefined => {
+            const entries = Object.entries(counts[text]?.countryCounts ?? {});
+            entries.sort((a, b) => b[1] - a[1]);
+            return entries.length > 0 && entries[0][1] >= CONSENSUS_THRESHOLD
+              ? entries[0][0]
+              : undefined;
+          };
           const stableCandidate =
             candidates.find((text) => {
               const entry = counts[text];
@@ -202,21 +224,31 @@ export const useOCR = (
                 entry.count >= CONSENSUS_THRESHOLD &&
                 avg >= MIN_AVG_CONFIDENCE &&
                 entry.minConf >= MIN_CHAR_CONFIDENCE &&
-                getHypotheses(text).length > 0
+                getHypotheses(text).length > 0 &&
+                agreedCountryFor(text) !== undefined
               );
             }) ?? null;
           const bestText = stableCandidate ?? candidates[0];
           const bestInfo = counts[bestText];
           const bestConfidence = bestInfo.sumConf / bestInfo.count;
-          const bestHypotheses = getHypotheses(bestText);
+          const agreedCountry = stableCandidate ? agreedCountryFor(bestText) : undefined;
+          const rawHypotheses = getHypotheses(bestText);
+          const bestHypotheses = agreedCountry
+            ? [
+                ...rawHypotheses.filter((item) => item.country === agreedCountry),
+                ...rawHypotheses.filter((item) => item.country !== agreedCountry),
+              ]
+            : rawHypotheses;
           const bestCountry = bestHypotheses[0]?.country;
           const isStableMatch = stableCandidate !== null;
+          const countryList = bestHypotheses.map((item) => item.country);
 
           emitTestResult({
             text: bestText,
             confidence: bestConfidence,
             isStable: isStableMatch,
             country: bestCountry,
+            hypotheses: countryList,
           });
 
           if (isStableMatch) {
@@ -225,6 +257,7 @@ export const useOCR = (
               confidence: bestConfidence,
               isStable: true,
               country: bestCountry,
+              hypotheses: bestHypotheses,
               plateImage: frame.plateImage,
             });
           } else {
@@ -233,6 +266,7 @@ export const useOCR = (
               confidence: bestConfidence,
               isStable: false,
               country: bestCountry,
+              hypotheses: bestHypotheses,
               plateImage: frame.plateImage,
             });
             setLastResult(null);

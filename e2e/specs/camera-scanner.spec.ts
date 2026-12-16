@@ -144,6 +144,32 @@ test.describe('Camera Scanner', () => {
     expect(results.some(r => r.includes('Moscow'))).toBeTruthy();
   });
 
+  test('captured OCR country context is passed to the lookup panel', async ({ page }) => {
+    await mockCamera(page);
+    await page.locator('.Input-Scan').click();
+    await expect(page.locator('.CameraScanner')).toBeVisible();
+    await page.evaluate(() => {
+      window.dispatchEvent(
+        new CustomEvent('__test_ocr_capture__', {
+          detail: {
+            plate: 'AA1122AX',
+            context: {
+              country: 'ua',
+              hypotheses: [
+                { country: 'ua', confidence: 0.99, priority: 20 },
+                { country: 'ru', confidence: 0.9, priority: 10 },
+              ],
+            },
+          },
+        })
+      );
+    });
+    await expect(page.locator('.CameraScanner')).not.toBeVisible();
+    await expect(page.getByRole('textbox')).toHaveValue('AA1122AX');
+    await page.waitForSelector('.List-Item');
+    await expect(page.locator('.List-Item').first()).toBeVisible();
+  });
+
   test('after scanner closes with captured plate, LookupPanel should be populated', async ({ page }) => {
     // This test verifies the integration path via App state
     // We mock the scan result by programmatically setting scannedPlate via React

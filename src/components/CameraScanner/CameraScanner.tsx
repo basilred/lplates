@@ -3,10 +3,11 @@ import { useCamera } from '../../hooks/useCamera';
 import { useOCR } from '../../hooks/useOCR';
 import LanguageContext from '../../contexts/LanguageContext';
 import { triggerHaptic, ensureHapticContext } from '../../utils/haptic';
+import type { PlateCaptureContext } from '../../utils/plateFormats';
 import './CameraScanner.css';
 
 interface CameraScannerProps {
-  onCapture: (plate: string) => void;
+  onCapture: (plate: string, context?: PlateCaptureContext) => void;
   onClose: () => void;
 }
 
@@ -26,7 +27,7 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onCapture, onClose
 
   // Auto-capture when stable
   // Persistent stable result to avoid timer resets on mobile jitter
-  const stableResultRef = useRef<{text: string, time: number} | null>(null);
+  const stableResultRef = useRef<{text: string, time: number, context?: PlateCaptureContext} | null>(null);
   const lastVibratedTextRef = useRef<string | null>(null);
   const hapticInitedRef = useRef(false);
   const [popView, setPopView] = useState(false);
@@ -42,7 +43,14 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onCapture, onClose
     if (lastResult?.isStable) {
       const isNewResult = lastResult.text !== lastVibratedTextRef.current;
       
-      stableResultRef.current = { text: lastResult.text, time: Date.now() };
+      stableResultRef.current = {
+        text: lastResult.text,
+        time: Date.now(),
+        context: {
+          country: lastResult.country,
+          hypotheses: lastResult.hypotheses ?? [],
+        },
+      };
 
       if (isNewResult) {
         triggerHaptic(200);
@@ -59,7 +67,7 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onCapture, onClose
     if (stableResultRef.current) {
       const timer = setTimeout(() => {
         if (stableResultRef.current) {
-          onCapture(stableResultRef.current.text);
+          onCapture(stableResultRef.current.text, stableResultRef.current.context);
         }
       }, 600);
       return () => clearTimeout(timer);
@@ -74,9 +82,9 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onCapture, onClose
 
     // Test hook for E2E automation
     const handleTestCapture = (e: Event) => {
-      const customEvent = e as CustomEvent<{ plate?: string }>;
+      const customEvent = e as CustomEvent<{ plate?: string; context?: PlateCaptureContext }>;
       if (customEvent.detail?.plate) {
-        onCapture(customEvent.detail.plate);
+        onCapture(customEvent.detail.plate, customEvent.detail.context);
       }
     };
     window.addEventListener('__test_ocr_capture__', handleTestCapture);
@@ -97,7 +105,10 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onCapture, onClose
   const handleManualCapture = () => {
     const result = lastResult || previewResult;
     if (result) {
-      onCapture(result.text);
+      onCapture(result.text, {
+        country: result.country,
+        hypotheses: result.hypotheses ?? [],
+      });
     }
   };
 

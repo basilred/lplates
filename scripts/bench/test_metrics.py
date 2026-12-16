@@ -127,6 +127,24 @@ class MetricsTest(unittest.TestCase):
         categories = {item["category"] for item in report["failures"]}
         self.assertIn("exact-mismatch", categories)
 
+    def test_country_metrics_prefer_prediction_hypotheses(self):
+        predictions = _predictions(
+            **{
+                "ru-0001": {
+                    "id": "ru-0001",
+                    "got": "A123BC77",
+                    "stable": True,
+                    "ms": 100,
+                    "frames": 2,
+                    "predictedCountry": "ua",
+                    "countryHypotheses": ["ua", "ru"],
+                }
+            }
+        )
+        report = compute_report(_manifest(), predictions)
+        self.assertEqual(report["metrics"]["aggregate"]["countryTop1"], 0.5)
+        self.assertEqual(report["metrics"]["aggregate"]["countryTop3"], 1.0)
+
     def test_false_stable_on_negative(self):
         predictions = _predictions(
             **{

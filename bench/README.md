@@ -136,7 +136,7 @@ latency (детекция/варп/распознавание). Это буде�
 метрик качества (latency/frames-to-stable считаются только по стабильным
 результатам).
 
-## Пайплайны этапов 1–3
+## Пайплайны этапов 1–4
 
 - **Этап 1 (`ts-fixed-roi+tesseract`)**: fixed ROI 520:112, TS-препроцессинг
   вместо OpenCV.js, text gate, Tesseract.
@@ -148,19 +148,24 @@ latency (детекция/варп/распознавание). Это буде�
   Модель обучается dev-only скриптами `scripts/ocr/export_charset.py` и
   `scripts/ocr/train_mini_cnn.py` (прогресс по стадиям/эпохам) на train-пуле
   этапа 0; веса лежат в `src/models/charMiniCnnModel.ts`.
+- **Этап 4 (`ts-mini-cnn-country`)**: ранжированные country-гипотезы
+  прокидываются из OCR через `CameraScanner`/`App` в `LookupPanel`, парсер
+  использует единый TS-реестр форматов, а benchmark пишет
+  `predictedCountry`/`countryHypotheses` и считает country top-1/top-3 по ним
+  (с fallback на реестр).
 
 ```bash
 # Smoke после изменения пайплайна
 npx playwright test -c playwright.bench.config.ts --grep smoke
 
-# Полный прогон и отчёт этапа 3
+# Полный прогон и отчёт этапа 4
 npx playwright test -c playwright.bench.config.ts --grep "benchmark:"
 .venv-bench/bin/python scripts/bench/metrics.py \
   --predictions bench/results/raw/predictions.jsonl \
-  --label stage-3 --stage 3 --pipeline-id ts-mini-cnn
+  --label stage-4 --stage 4 --pipeline-id ts-mini-cnn-country
 
 # Сравнение с baseline
-NEW=$(ls -t bench/results/runs/*__stage-3__*.json | head -1)
+NEW=$(ls -t bench/results/runs/*__stage-4__*.json | head -1)
 .venv-bench/bin/python scripts/bench/metrics.py \
   --compare bench/results/BASELINE.json --with "$NEW"
 ```

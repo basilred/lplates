@@ -11,6 +11,7 @@ import LanguageContext from '../contexts/LanguageContext';
 import { getCountryFlag, getCountryLabel } from '../utils/countryUtils';
 import { useRegionData } from '../hooks/useRegionData';
 import { ensureHapticContext } from '../utils/haptic';
+import type { CountryHypothesis, PlateCaptureContext } from '../utils/plateFormats';
 
 interface AppProps {
   data: IData;
@@ -24,6 +25,7 @@ const App: React.FC<AppProps> = ({ data }) => {
   const [showFlags, setShowFlags] = useState(true);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [scannedPlate, setScannedPlate] = useState('');
+  const [scannedHypotheses, setScannedHypotheses] = useState<CountryHypothesis[]>([]);
   const [firstActionDone, setFirstActionDone] = useState(false);
   const [promptVisible, setPromptVisible] = useState(false);
 
@@ -44,11 +46,13 @@ const App: React.FC<AppProps> = ({ data }) => {
   const handleScanClick = useCallback(() => {
     ensureHapticContext();
     setScannedPlate('');
+    setScannedHypotheses([]);
     setIsScannerOpen(true);
   }, []);
 
-  const handleCapture = useCallback((plate: string) => {
+  const handleCapture = useCallback((plate: string, context?: PlateCaptureContext) => {
     setScannedPlate(plate);
+    setScannedHypotheses(context?.hypotheses ?? []);
     setIsScannerOpen(false);
   }, []);
 
@@ -124,6 +128,7 @@ const App: React.FC<AppProps> = ({ data }) => {
           onToggleFlags={handleToggleFlags}
           onActiveChange={setIsActive}
           externalQuery={scannedPlate}
+          externalHypotheses={scannedHypotheses}
           onScanClick={handleScanClick}
           onMatchFound={handleFirstAction}
         />

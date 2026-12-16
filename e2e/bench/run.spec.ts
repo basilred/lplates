@@ -37,6 +37,8 @@ interface PredictionLine {
   country: string;
   family: string;
   lastPreview: string;
+  predictedCountry?: string;
+  countryHypotheses?: string[];
 }
 
 interface BenchmarkOptions {
@@ -295,6 +297,8 @@ async function runOneFixture(
           confidence: number;
           isStable: boolean;
           timestamp: number;
+          country?: string;
+          hypotheses?: string[];
         }>;
         __benchStart?: number;
       };
@@ -308,6 +312,7 @@ async function runOneFixture(
         ? lastEvent.timestamp
         : start + fallbackTimeout;
       const lastPreviewEvent = [...events].reverse().find((event) => event.text);
+      const contextEvent = stableEvent ?? lastPreviewEvent;
       return {
         got: stableEvent?.text || '',
         lastPreview: lastPreviewEvent?.text || '',
@@ -316,6 +321,8 @@ async function runOneFixture(
         frames: stableEvent
           ? events.indexOf(stableEvent) + 1
           : events.length,
+        predictedCountry: contextEvent?.country || '',
+        countryHypotheses: contextEvent?.hypotheses || [],
       };
     },
     timeoutMs
@@ -338,6 +345,8 @@ async function runOneFixture(
     country: entry.country,
     family: entry.family,
     lastPreview: snapshot.lastPreview,
+    predictedCountry: snapshot.predictedCountry || undefined,
+    countryHypotheses: snapshot.countryHypotheses,
   };
 }
 
