@@ -15,6 +15,23 @@ test.describe('Camera Scanner', () => {
     await expect(scanButton).toBeVisible();
   });
 
+  test('scanner works without OpenCV.js and does not request it', async ({ page }) => {
+    const opencvRequests: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/libs/opencv.js')) {
+        opencvRequests.push(request.url());
+      }
+    });
+    await page.route('**/libs/opencv.js', (route) => route.abort());
+    await page.goto('/');
+
+    await expect(page.locator('.Input-Scan')).toBeVisible();
+    await page.locator('.Input-Scan').click();
+    await expect(page.locator('.CameraScanner')).toBeVisible();
+    await expect(page.locator('.CameraScanner-Button')).toBeVisible();
+    expect(opencvRequests).toEqual([]);
+  });
+
   test('clicking scan plate button should open camera scanner overlay', async ({ page }) => {
     const scanButton = page.locator('.Input-Scan');
     await scanButton.click();

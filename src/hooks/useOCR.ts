@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createWorker, PSM } from 'tesseract.js';
-import { cvUtils } from '../utils/cvUtils';
+import { prepareVideoFrame } from '../utils/roiPreprocessor';
 
 export interface OCRResult {
   text: string;
@@ -17,7 +17,11 @@ export interface OCRTestResultDetail {
   timestamp: number;
 }
 
-export const useOCR = (isActive: boolean, videoRef: React.RefObject<HTMLVideoElement | null>) => {
+export const useOCR = (
+  isActive: boolean,
+  videoRef: React.RefObject<HTMLVideoElement | null>,
+  viewfinderRef?: React.RefObject<HTMLDivElement | null>
+) => {
   const [isOCRReady, setIsOCRReady] = useState(false);
   const [lastResult, setLastResult] = useState<OCRResult | null>(null);
   const [previewResult, setPreviewResult] = useState<OCRResult | null>(null);
@@ -123,17 +127,17 @@ export const useOCR = (isActive: boolean, videoRef: React.RefObject<HTMLVideoEle
 
     try {
       lastProcessTimeRef.current = time;
-      const result = cvUtils.processFrame(video);
-      
-      if (result) {
+      const plateImage = prepareVideoFrame(video, viewfinderRef?.current ?? null);
+
+      if (plateImage) {
         missedFramesRef.current = 0; // Reset missed frames
         isProcessingRef.current = true;
 
         try {
           const canvas = document.createElement('canvas');
-          canvas.width = result.plateImage.width;
-          canvas.height = result.plateImage.height;
-          canvas.getContext('2d')?.putImageData(result.plateImage, 0, 0);
+          canvas.width = plateImage.width;
+          canvas.height = plateImage.height;
+          canvas.getContext('2d')?.putImageData(plateImage, 0, 0);
 
           // Defensive check: worker might have been terminated by useEffect cleanup
           if (!workerRef.current || !isActiveRef.current) {
@@ -179,7 +183,7 @@ export const useOCR = (isActive: boolean, videoRef: React.RefObject<HTMLVideoEle
               text: cleanText,
               confidence: confidence,
               isStable: false,
-              plateImage: result.plateImage
+              plateImage
             });
 
             // Add to stability buffer
@@ -243,14 +247,14 @@ export const useOCR = (isActive: boolean, videoRef: React.RefObject<HTMLVideoEle
                 text: bestText,
                 confidence: bestInfo.sumConf / bestInfo.count,
                 isStable: true,
-                plateImage: result.plateImage
+                plateImage
               });
             } else {
               setPreviewResult({
                 text: bestText,
                 confidence: bestInfo.sumConf / bestInfo.count,
                 isStable: false,
-                plateImage: result.plateImage
+                plateImage
               });
               setLastResult(null);
             }
@@ -312,7 +316,7 @@ export const useOCR = (isActive: boolean, videoRef: React.RefObject<HTMLVideoEle
     if (isActiveRef.current) {
       requestRef.current = requestAnimationFrame(processFrame);
     }
-  }, [isOCRReady, videoRef]);
+  }, [isOCRReady, videoRef, viewfinderRef]);
 
   useEffect(() => {
     if (isActive && isOCRReady && !initError) {

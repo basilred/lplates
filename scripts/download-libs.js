@@ -5,10 +5,8 @@ import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LIBS_DIR = path.join(__dirname, '../public/libs');
-const OPENCV_URL = 'https://docs.opencv.org/4.10.0/opencv.js';
 const MODEL_BASE_URL = 'https://raw.githubusercontent.com/longas/Letter-Recognition/master/web/model/';
 const ASSETS = [
-  { url: OPENCV_URL, dest: 'libs/opencv.js' },
   { url: MODEL_BASE_URL + 'model.json', dest: 'models/char_classifier/model.json' },
   { url: MODEL_BASE_URL + 'group1-shard1of1', dest: 'models/char_classifier/group1-shard1of1' },
   { url: MODEL_BASE_URL + 'group2-shard1of1', dest: 'models/char_classifier/group2-shard1of1' },

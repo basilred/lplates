@@ -126,6 +126,29 @@ latency (детекция/варп/распознавание). Это буде�
 метрик качества (latency/frames-to-stable считаются только по стабильным
 результатам).
 
+## Пайплайн этапа 1 (`ts-fixed-roi+tesseract`)
+
+Начиная с этапа 1 сканер не использует OpenCV.js: кадр обрезается по видоискателю
+520:112, готовится в `src/utils/roiPreprocessor.ts` (grayscale, контраст, обрезка
+полей, Otsu, text gate) и передаётся в Tesseract. Распознавание по-прежнему
+поддерживает только RU-номера; UA/DE/CZ/BY остаются целью этапов 2–3.
+
+```bash
+# Smoke после изменения пайплайна
+npx playwright test -c playwright.bench.config.ts --grep smoke
+
+# Полный прогон и отчёт этапа 1
+npx playwright test -c playwright.bench.config.ts --grep "benchmark:"
+.venv-bench/bin/python scripts/bench/metrics.py \
+  --predictions bench/results/raw/predictions.jsonl \
+  --label stage-1 --stage 1 --pipeline-id ts-fixed-roi+tesseract
+
+# Сравнение с baseline
+NEW=$(ls -t bench/results/runs/*__stage-1__*.json | head -1)
+.venv-bench/bin/python scripts/bench/metrics.py \
+  --compare bench/results/BASELINE.json --with "$NEW"
+```
+
 ## Метрики и отчёты
 
 ```bash
@@ -178,9 +201,9 @@ false-stable на негативах, latency p50/p95 и frames-to-stable p50/p9
 
 - **Этап 0 (этот change):** корпус, Playwright-раннер, метрики, baseline.
   Поведение приложения и зависимости не меняются.
-- **Этап 1:** собственный TS-препроцессинг и фиксированный ROI (рамка
-  520:112) вместо `opencv.js`; лёгкий gate «есть ли текст», без полнокадровой
-  детекции.
+- **Этап 1 (реализован):** собственный TS-препроцессинг и фиксированный ROI
+  (рамка 520:112) вместо `opencv.js`; лёгкий gate «есть ли текст», без
+  полнокадровой детекции; отчёт `stage-1` в `HISTORY.md`.
 - **Этап 2:** mini-CNN вместо Tesseract для символов A–Z/0–9 + реестр форматов
   RU/UA/BY/DE/CZ в TS; отказ от загрузки Tesseract с CDN.
 - **Этап 3:** страно-независимое распознавание в два слоя (символы + ранжиренные

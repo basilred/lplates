@@ -14,8 +14,9 @@ const DEFAULT_CONTEXT = { t: (key: string) => key };
 
 export const CameraScanner: React.FC<CameraScannerProps> = ({ onCapture, onClose }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const viewfinderRef = useRef<HTMLDivElement>(null);
   const { stream, error: cameraError, isLoading: isCameraLoading, startCamera, stopCamera } = useCamera();
-  const { isReady: isOCRReady, lastResult, previewResult, isModelLoading, error: ocrError } = useOCR(!!stream, videoRef);
+  const { isReady: isOCRReady, lastResult, previewResult, isModelLoading, error: ocrError } = useOCR(!!stream, videoRef, viewfinderRef);
 
   const languageContext = useContext(LanguageContext);
   const { t } = languageContext || DEFAULT_CONTEXT;
@@ -141,7 +142,7 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onCapture, onClose
             <div className="CameraScanner-SkeletonLine CameraScanner-SkeletonLine_short" />
           </div>
         ) : (
-          <div className={`CameraScanner-Viewfinder CameraScanner-Viewfinder_${status}${popView ? ' CameraScanner-Viewfinder_popping' : ''}`}>
+          <div ref={viewfinderRef} className={`CameraScanner-Viewfinder CameraScanner-Viewfinder_${status}${popView ? ' CameraScanner-Viewfinder_popping' : ''}`}>
             <div className="CameraScanner-ScanLine" />
             {(lastResult || previewResult) && (
               <div className={`CameraScanner-Result CameraScanner-Result_${status}`}>
