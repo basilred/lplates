@@ -85,7 +85,7 @@ npm run deploy
 ├── .github/            # GitHub Actions workflows
 ├── e2e/                # Сквозные тесты (Playwright)
 ├── public/             # Статические ресурсы и манифест PWA
-├── scripts/            # Скрипты сборки (download-libs.js)
+├── scripts/            # Dev-only инструменты (bench/ocr), не входят в runtime
 ├── src/
 │   ├── App/            # Основной компонент приложения (Layout и статика)
 │   ├── components/     # UI компоненты (CameraScanner, Header, Input, LanguageSwitcher, List, LookupPanel, PWAInstallPrompt, RegionMap, ThemeToggle)
