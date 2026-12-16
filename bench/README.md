@@ -156,7 +156,7 @@ false-stable на негативах, latency p50/p95 и frames-to-stable p50/p9
   скрипт возвращает ненулевой код выхода.
 
 Пример таблицы сравнения и полная схема отчёта — в
-`openspec/changes/lpr-benchmark-harness/design.md`.
+`openspec/changes/archive/2026-12-16-lpr-benchmark-harness/design.md`.
 
 ## Ограничения этапа 0
 
