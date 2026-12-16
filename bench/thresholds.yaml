@@ -1,0 +1,13 @@
+# Regression gates for benchmark reports. Values are fractions 0..1 unless a
+# key ends with "Ms" (milliseconds) or "P95" under frames-to-stable (frames).
+# Stage 0 gates are tied to the accepted BASELINE.json (all-zero-ish detector
+# baseline); tighten them when a later stage improves the metrics.
+schemaVersion: 1
+thresholds:
+  minExactMatch: 0.007
+  minCountryTop1: 0.007
+  minCountryTop3: 0.007
+  maxCer: 0.99
+  maxFalseStable: 0.05
+  maxLatencyP95Ms: 5000
+  maxFramesToStableP95: 30

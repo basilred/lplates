@@ -1,0 +1,65 @@
+schemaVersion: 1
+license:
+  id: CC-BY-4.0
+  name: Creative Commons Attribution 4.0 International
+  url: https://creativecommons.org/licenses/by/4.0/
+notes: |
+  All datasets are snapshots of AUTO.RIA / Nomeroff-Net open datasets.
+  Images are downloaded into the local cache (~/.cache/lplates-bench) and are
+  never committed to git or bundled into dist. Only metadata, manifests,
+  attribution and benchmark reports are stored in the repository.
+datasets:
+  - id: nomeroff-ocr-by-2020-10-09
+    role: ocr
+    country: by
+    allowedCountries: [by]
+    filename: autoriaNumberplateOcrBy-2020-10-09.zip
+    url: https://nomeroff.net.ua/datasets/autoriaNumberplateOcrBy-2020-10-09.zip
+    snapshot: "2020-10-09"
+    expectedSize: 172285902
+    license: CC-BY-4.0
+    attribution: "AUTO.RIA Numberplate OCR BY Dataset, ARS Online OU (Nomeroff-Net)"
+    aliases: [by, belarus]
+  - id: nomeroff-ocr-ru-2021-09-01
+    role: ocr
+    country: ru
+    allowedCountries: [ru]
+    filename: autoriaNumberplateOcrRu-2021-09-01.zip
+    url: https://nomeroff.net.ua/datasets/autoriaNumberplateOcrRu-2021-09-01.zip
+    snapshot: "2021-09-01"
+    expectedSize: 1499299647
+    license: CC-BY-4.0
+    attribution: "AUTO.RIA Numberplate OCR RU Dataset, ARS Online OU (Nomeroff-Net)"
+    aliases: [ru, russia]
+  - id: nomeroff-ocr-ua-1995-2023-01-26
+    role: ocr
+    country: ua
+    allowedCountries: [ua]
+    filename: autoriaNumberplateOcrUa-1995-2023-01-26.zip
+    url: https://nomeroff.net.ua/datasets/autoriaNumberplateOcrUa-1995-2023-01-26.zip
+    snapshot: "1995-2023-01-26"
+    expectedSize: 1564248822
+    license: CC-BY-4.0
+    attribution: "AUTO.RIA Numberplate OCR UA Dataset, ARS Online OU (Nomeroff-Net)"
+    aliases: [ua, ukraine]
+  - id: nomeroff-ocr-eu-2023-01-30
+    role: ocr
+    country: eu
+    allowedCountries: [de, cz]
+    filename: autoriaNumberplateOcrEu-2023-01-30.zip
+    url: https://nomeroff.net.ua/datasets/autoriaNumberplateOcrEu-2023-01-30.zip
+    snapshot: "2023-01-30"
+    expectedSize: 5461899109
+    license: CC-BY-4.0
+    attribution: "AUTO.RIA Numberplate OCR EU Dataset, ARS Online OU (Nomeroff-Net)"
+    aliases: [eu, europe, de, cz]
+  - id: nomeroff-detector-2018-11-20
+    role: detector
+    country: mixed
+    filename: autoriaNumberplateDataset-2018-11-20.zip
+    url: https://nomeroff.net.ua/datasets/autoriaNumberplateDataset-2018-11-20.zip
+    snapshot: "2018-11-20"
+    expectedSize: 987837315
+    license: CC-BY-4.0
+    attribution: "AUTO.RIA Numberplate Dataset, ARS Online OU (Nomeroff-Net)"
+    aliases: [detector, detector-dataset, negatives]

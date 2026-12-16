@@ -1,0 +1,54 @@
+# Declarative plate format registry.
+# Stage 0 keeps the rules as data so they can later be ported to TS verbatim.
+schemaVersion: 1
+# Ranking tie-breaker: lower value means checked earlier, but confidence wins.
+countries:
+  ru:
+    name: Russia
+    priority: 10
+    patterns:
+      # Standard: A123BC77 / A123BC777
+      - '^[ABEKMHOPCTYX]\d{3}[ABEKMHOPCTYX]{2}(\d{2,3})$'
+      # Trailer: AB123477
+      - '^[ABEKMHOPCTYX]{2}\d{4}(\d{2,3})$'
+      # Motorcycle / military: 1234AB77
+      - '^\d{4}[ABEKMHOPCTYX]{2}(\d{2,3})$'
+      # Public transport: AB12377
+      - '^[ABEKMHOPCTYX]{2}\d{3}(\d{2})$'
+      # Police: A123477
+      - '^[ABEKMHOPCTYX]\d{4}(\d{2})$'
+      # Transit: AB123A77
+      - '^[ABEKMHOPCTYX]{2}\d{3}[ABEKMHOPCTYX](\d{2})$'
+    confidence: 0.99
+  ua:
+    name: Ukraine
+    priority: 20
+    patterns:
+      # New format: AA1234BB, AI5678CI
+      - '^[A-Z]{2}\d{4}[A-Z]{2}$'
+      # Legacy format present in the 1995-2023 snapshot: 12345AB
+      - '^\d{5}[A-Z]{2}$'
+    confidence: 0.99
+  by:
+    name: Belarus
+    priority: 30
+    patterns:
+      # 1234AB7 and AB12347
+      - '^(\d{4}[A-Z]{2}|[A-Z]{2}\d{4})(\d)$'
+    confidence: 0.98
+  cz:
+    name: Czech Republic
+    priority: 40
+    patterns:
+      # 1A23456 (1A2 3456) and 1AB2345 (1AB 2345)
+      - '^\d([A-Z])[\dA-Z]\d{4}$'
+    confidence: 0.96
+  de:
+    name: Germany
+    priority: 50
+    patterns:
+      # City code 1-3 letters + 1-2 letters + 1-4 digits, optional E/H suffix.
+      - '^[A-Z]{1,3}[A-Z]{1,2}\d{1,4}[EH]?$'
+    confidence: 0.90
+    minLength: 4
+    maxLength: 8

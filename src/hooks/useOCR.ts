@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createWorker, PSM } from 'tesseract.js';
 import { cvUtils } from '../utils/cvUtils';
@@ -7,6 +8,13 @@ export interface OCRResult {
   confidence: number;
   isStable: boolean;
   plateImage?: ImageData;
+}
+
+export interface OCRTestResultDetail {
+  text: string;
+  confidence: number;
+  isStable: boolean;
+  timestamp: number;
 }
 
 export const useOCR = (isActive: boolean, videoRef: React.RefObject<HTMLVideoElement | null>) => {
@@ -217,6 +225,17 @@ export const useOCR = (isActive: boolean, videoRef: React.RefObject<HTMLVideoEle
 
             const bestInfo = counts[bestText];
 
+            // Read-only test telemetry for the benchmark harness (does not alter OCR logic).
+            // The DEV guard lets production builds tree-shake this hook completely.
+            if (import.meta.env.DEV && typeof window !== 'undefined') {
+              const detail: OCRTestResultDetail = {
+                text: bestText,
+                confidence: bestInfo.sumConf / bestInfo.count,
+                isStable: isStableMatch,
+                timestamp: performance.now()
+              };
+              window.dispatchEvent(new CustomEvent('__test_ocr_result__', { detail }));
+            }
 
             // Stable only if we found a full plate with enough matches
             if (isStableMatch) {
@@ -237,6 +256,15 @@ export const useOCR = (isActive: boolean, videoRef: React.RefObject<HTMLVideoEle
             }
           } else {
             // No match in this frame, but keep previous preview for a few frames
+            if (import.meta.env.DEV && typeof window !== 'undefined') {
+              const detail: OCRTestResultDetail = {
+                text: '',
+                confidence,
+                isStable: false,
+                timestamp: performance.now()
+              };
+              window.dispatchEvent(new CustomEvent('__test_ocr_result__', { detail }));
+            }
             if (missedFramesRef.current > 3) {
               setPreviewResult(null);
             }
@@ -251,6 +279,16 @@ export const useOCR = (isActive: boolean, videoRef: React.RefObject<HTMLVideoEle
           isProcessingRef.current = false;
         }
       } else {
+        // No plate candidate in this processed frame; expose it to the test hook.
+        if (import.meta.env.DEV && typeof window !== 'undefined') {
+          const detail: OCRTestResultDetail = {
+            text: '',
+            confidence: 0,
+            isStable: false,
+            timestamp: performance.now()
+          };
+          window.dispatchEvent(new CustomEvent('__test_ocr_result__', { detail }));
+        }
         // Shaky camera support: don't clear buffer immediately
         missedFramesRef.current++;
         

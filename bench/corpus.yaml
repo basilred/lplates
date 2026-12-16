@@ -1,0 +1,38 @@
+# Stage 0 corpus configuration. All sampling is deterministic given seed.
+version: v1
+seed: 42
+
+split:
+  # A plate group (source + normalized text) goes to eval when its hash bucket
+  # falls below this percentage; remaining groups are reserved for training.
+  evalGroupPercent: 25
+
+dedup:
+  maxFramesPerPlate: 2
+  phashHamming: 6
+
+# Target eval corpus: 300 frames total.
+# RU 80 + UA 80 + BY 30 + EU 90 (DE 60 + CZ 30) + negatives 20 = 300.
+# Positive difficulty targets: clean 120, medium 120, hard 40.
+countryFamilies:
+  ru: ru
+  ua: ua
+  by: by
+  de: eu
+  cz: eu
+
+quotas:
+  ru: { total: 80, clean: 34, medium: 34, hard: 12 }
+  ua: { total: 80, clean: 34, medium: 34, hard: 12 }
+  by: { total: 30, clean: 13, medium: 13, hard: 4 }
+  de: { total: 60, clean: 26, medium: 26, hard: 8 }
+  cz: { total: 30, clean: 13, medium: 13, hard: 4 }
+negativeQuota: 20
+
+roi:
+  width: 520
+  height: 112
+  marginMin: 0.08
+  marginMax: 0.12
+  maxShift: 0.03
+backgroundBankSize: 48
