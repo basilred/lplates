@@ -60,6 +60,23 @@ test.describe('Camera Scanner', () => {
     expect(opencvRequests).toEqual([]);
   });
 
+  test('scanner works offline without Tesseract CDN requests', async ({ page }) => {
+    const cdnRequests: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('cdn.jsdelivr.net') || request.url().includes('tesseract')) {
+        cdnRequests.push(request.url());
+      }
+    });
+    await page.route('**/cdn.jsdelivr.net/**', (route) => route.abort());
+    await mockCamera(page);
+    await page.goto('/');
+
+    await page.locator('.Input-Scan').click();
+    await expect(page.locator('.CameraScanner')).toBeVisible();
+    await expect(page.locator('.CameraScanner-Button')).toBeVisible();
+    expect(cdnRequests).toEqual([]);
+  });
+
   test('clicking scan plate button should open camera scanner overlay', async ({ page }) => {
     const scanButton = page.locator('.Input-Scan');
     await scanButton.click();

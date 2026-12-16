@@ -58,8 +58,14 @@ export interface CharacterBox {
   height: number;
 }
 
+export interface Glyph {
+  box: CharacterBox;
+  pixels: Float32Array;
+}
+
 export interface PreprocessResult {
   plateImage: RgbaImage;
+  glyphs: Glyph[];
   metrics: PreprocessMetrics;
 }
 
@@ -804,6 +810,91 @@ export const segmentCharacters = (
   return boxes;
 };
 
+const GLYPH_SIZE = 32;
+
+const buildGlyph = (
+  mask: Uint8Array,
+  workWidth: number,
+  box: CharacterBox
+): Glyph => {
+  const pixels = new Float32Array(GLYPH_SIZE * GLYPH_SIZE);
+  const padding = 2;
+  const available = GLYPH_SIZE - padding * 2;
+  const scale = Math.min(available / box.width, available / box.height);
+  const targetWidth = Math.max(1, Math.round(box.width * scale));
+  const targetHeight = Math.max(1, Math.round(box.height * scale));
+  const offsetX = Math.floor((GLYPH_SIZE - targetWidth) / 2);
+  const offsetY = Math.floor((GLYPH_SIZE - targetHeight) / 2);
+  for (let y = 0; y < targetHeight; y++) {
+    const sourceY = box.y + Math.min(box.height - 1, Math.floor((y * box.height) / targetHeight));
+    for (let x = 0; x < targetWidth; x++) {
+      const sourceX = box.x + Math.min(box.width - 1, Math.floor((x * box.width) / targetWidth));
+      if (mask[sourceY * workWidth + sourceX]) {
+        pixels[(offsetY + y) * GLYPH_SIZE + offsetX + x] = 1;
+      }
+    }
+  }
+  return { box, pixels };
+};
+
+const buildGlyphs = (
+  mask: Uint8Array,
+  workWidth: number,
+  boxes: CharacterBox[]
+): Glyph[] => boxes.map((box) => buildGlyph(mask, workWidth, box));
+
+const selectSignificantBoxes = (
+  boxes: CharacterBox[]
+): CharacterBox[] => {
+  if (boxes.length < 4) return boxes;
+  const heights = boxes.map((box) => box.height).sort((a, b) => a - b);
+  const medianHeight = heights[Math.floor(heights.length / 2)];
+  // Full-height vertical lines (plate frame/divider/country stripe) are much
+  // taller than characters; drop them before choosing size thresholds.
+  const withoutLines = boxes.filter((box) => box.height <= medianHeight * 1.35);
+  const candidates = withoutLines.length >= 4 ? withoutLines : boxes;
+  const maxHeight = Math.max(...candidates.map((box) => box.height));
+  const filtered = candidates.filter((box) => box.height >= maxHeight * 0.27);
+  return filtered.length >= 4 ? filtered : candidates;
+};
+
+const otsuInkMask = (gray: GrayImage, threshold: number): Uint8Array => {
+  const mask = new Uint8Array(gray.data.length);
+  for (let index = 0; index < gray.data.length; index++) {
+    if (gray.data[index] <= threshold) mask[index] = 1;
+  }
+  return mask;
+};
+
+interface SegmentationAttempt {
+  mask: Uint8Array;
+  boxes: CharacterBox[];
+}
+
+const segmentPlateWork = (work: GrayImage): SegmentationAttempt | null => {
+  const attempts: Uint8Array[] = [
+    adaptiveInkMask(work, 12, 15),
+    adaptiveInkMask(work, 18, 10),
+    otsuInkMask(work, otsuThreshold(work)),
+  ];
+  let best: (SegmentationAttempt & { score: number }) | null = null;
+  for (const rawMask of attempts) {
+    const mask = clearMaskBorder(rawMask, work.width, work.height);
+    const boxes = selectSignificantBoxes(
+      segmentCharacters(mask, work.width, work.height)
+    );
+    if (boxes.length < 4) continue;
+    const first = boxes[0];
+    const last = boxes[boxes.length - 1];
+    const span = last.x + last.width - first.x;
+    const score = span + boxes.length * 4;
+    if (!best || score > best.score) {
+      best = { mask, boxes, score };
+    }
+  }
+  return best ? { mask: best.mask, boxes: best.boxes } : null;
+};
+
 const buildSegmentedStrip = (
   mask: Uint8Array,
   workWidth: number,
@@ -922,17 +1013,14 @@ export const preprocessRoiPixels = (image: RgbaImage): PreprocessResult | null =
     const workHeight = 160;
     const workWidth = Math.min(1200, Math.max(160, Math.round((cropped.width * workHeight) / cropped.height)));
     const work = resizeGray(cropped, workWidth, workHeight);
-    const rawMask = adaptiveInkMask(work);
-    const mask = clearMaskBorder(rawMask, work.width, work.height);
-    let boxes = segmentCharacters(mask, work.width, work.height);
-    if (boxes.length >= 4) {
-      const maxHeight = Math.max(...boxes.map((box) => box.height));
-      const significant = boxes.filter((box) => box.height >= maxHeight * 0.35);
-      if (significant.length >= 4) boxes = significant;
+    const segmentation = segmentPlateWork(work);
+    if (segmentation) {
+      const { mask, boxes } = segmentation;
       const strip = buildSegmentedStrip(mask, work.width, boxes);
       if (passesGate(gate, strip.inkRatio)) {
         return {
           plateImage: strip.image,
+          glyphs: buildGlyphs(mask, work.width, boxes),
           metrics: {
             gate,
             inkRatio: strip.inkRatio,
@@ -958,6 +1046,7 @@ export const preprocessRoiPixels = (image: RgbaImage): PreprocessResult | null =
 
   return {
     plateImage: grayToRgba(binary.image),
+    glyphs: [],
     metrics: {
       gate,
       inkRatio: binary.inkRatio,
@@ -971,20 +1060,30 @@ export const preprocessRoiPixels = (image: RgbaImage): PreprocessResult | null =
   };
 };
 
+export interface PreparedFrame {
+  plateImage: ImageData;
+  glyphs: Glyph[];
+  metrics: PreprocessMetrics;
+}
+
 /**
- * Full browser pipeline: viewfinder ROI -> 520x112 prepared ImageData (or null if gated out).
+ * Full browser pipeline: viewfinder ROI -> prepared ImageData + normalized glyphs.
  */
 export const prepareVideoFrame = (
   video: HTMLVideoElement,
   viewfinder?: Element | null
-): ImageData | null => {
+): PreparedFrame | null => {
   const roi = extractRoiPixels(video, viewfinder);
   if (!roi) return null;
   const result = preprocessRoiPixels(roi);
   if (!result) return null;
-  return new ImageData(
-    new Uint8ClampedArray(result.plateImage.data),
-    result.plateImage.width,
-    result.plateImage.height
-  );
+  return {
+    plateImage: new ImageData(
+      new Uint8ClampedArray(result.plateImage.data),
+      result.plateImage.width,
+      result.plateImage.height
+    ),
+    glyphs: result.glyphs,
+    metrics: result.metrics,
+  };
 };

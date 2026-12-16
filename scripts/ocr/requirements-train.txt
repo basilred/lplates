@@ -1,0 +1,5 @@
+# Dev-only training dependencies for the stage 3 mini-CNN pipeline.
+# Not used by the application runtime.
+numpy>=1.26
+Pillow>=10.0
+tqdm>=4.66

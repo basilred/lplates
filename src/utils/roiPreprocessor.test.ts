@@ -367,6 +367,29 @@ describe('roiPreprocessor stage 2 plate isolation and segmentation', () => {
     expect(processed?.metrics.segmented).toBe(true);
     expect(processed?.metrics.plateBounds).not.toBeNull();
     expect(processed?.metrics.charCount).toBeGreaterThanOrEqual(4);
+    expect(processed?.glyphs.length).toBe(processed?.metrics.charCount);
+    expect(processed?.glyphs.every((glyph) => glyph.pixels.length === 32 * 32)).toBe(true);
+    expect(processed?.glyphs.every((glyph) => glyph.pixels.some((value) => value > 0))).toBe(true);
+    expect(processed?.plateImage.width).toBe(ROI_WIDTH);
+    expect(processed?.plateImage.height).toBe(ROI_HEIGHT);
+  });
+
+  it('keeps segmented characters and glyphs after a plate divider including smaller region digits', () => {
+    const plate = makeRgba(300, 70, (x, y) => {
+      const inPlate = x >= 20 && x < 280 && y >= 8 && y < 62;
+      if (!inPlate) return [45, 50, 55, 255];
+      const divider = x >= 196 && x < 200;
+      const mainBar = y >= 14 && y < 54 && x >= 32 && x < 196 && Math.floor((x - 32) / 28) % 2 === 0 && x % 28 < 14;
+      const regionBar = y >= 20 && y < 52 && x >= 210 && x < 270 && Math.floor((x - 210) / 18) % 2 === 0 && x % 18 < 9;
+      return divider || mainBar || regionBar ? [15, 15, 15, 255] : [235, 235, 230, 255];
+    });
+    const processed = preprocessRoiPixels(plate);
+    expect(processed).not.toBeNull();
+    expect(processed?.metrics.segmented).toBe(true);
+    expect(processed?.glyphs.length).toBeGreaterThanOrEqual(6);
+    expect(processed?.glyphs.length).toBe(processed?.metrics.charCount);
+    const xs = processed!.glyphs.map((glyph) => glyph.box.x);
+    expect(xs).toEqual([...xs].sort((a, b) => a - b));
     expect(processed?.plateImage.width).toBe(ROI_WIDTH);
     expect(processed?.plateImage.height).toBe(ROI_HEIGHT);
   });

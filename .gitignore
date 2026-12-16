@@ -66,3 +66,5 @@ docs/superpowers/
 .venv-bench/
 bench/results/raw/
 scripts/bench/__pycache__/
+
+scripts/ocr/__pycache__/

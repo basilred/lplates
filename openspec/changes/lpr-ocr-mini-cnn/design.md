@@ -29,13 +29,13 @@
 Если после первичной проекции боксов <4, пробуем fallback-порог/связные компоненты; если и это не дало 4 боксов — кадр пропускается без OCR (вместо передачи «сырого» ROI в Tesseract). Тесты: синтетическая плашка с регионом, разделителем и рамкой; регрессия на потерю `178` в `ru-0001` проверяется на корпусе.
 
 ### 2. Датасет символов и обучение (dev-only)
-Скрипт `scripts/ocr/export_charset.ts` (Node + esbuild, использует те же pure-функции `roiPreprocessor`, чтобы train/inference препроцессинг совпадали) проходит по train-манифесту:
+Скрипт `scripts/ocr/export_charset.py` (dev-only Python/Pillow/numpy, повторяет правила сегментации stage 2; train/inference сверяются на валидации и eval-корпусе) проходит по train-манифесту:
 - берёт только train-пул (никогда eval);
 - сегментирует плашку, сопоставляет боксы с нормализованной строкой `expected` по порядку;
 - оставляет кадры, где число боксов совпало с длиной строки (допускается ручная/эвристическая фильтрация шумных), сохраняет `32×32` grayscale PNG/бинарные патчи и метку класса `A–Z0–9`;
 - делит train/val по группе номера (plate group), а не по кадру.
-`scripts/ocr/train_mini_cnn.py` (отдельный `.venv-train`, PyTorch CPU, не попадает в runtime) обучает компактную CNN:
-- Conv3×3(1→8)+ReLU+MaxPool → Conv3×3(8→16)+ReLU+MaxPool → Conv3×3(16→24)+ReLU+MaxPool → Dense(384→64)+ReLU → Dense(64→36)+Softmax;
+`scripts/ocr/train_mini_cnn.py` (dev-only numpy-тренер, отдельные `scripts/ocr/requirements-train.txt`, не попадает в runtime) обучает компактную CNN:
+- Conv3×3(1→4)+ReLU+MaxPool → Conv3×3(4→8)+ReLU+MaxPool → Dense(512→48)+ReLU → Dense(48→36)+Softmax;
 - аугментации: малые сдвиги/повороты/масштаб/яркость; class weights/балансировка; early stopping по val accuracy;
 - экспорт весов в `src/models/charMiniCnnModel.ts` (квантованные int8/fixed-point base64 + масштабы/метаданные, целевой размер ≤ ~100–150 КБ) с детерминированным seed;
 - длинные стадии экспорта charset и обучения печатают прогресс (количество/процент/скорость/ETA): tqdm по эпохам и батчам в Python-скрипте обучения и периодические строки/бар при экспорте charset, чтобы прогон был наблюдаем в терминале и non-TTY.

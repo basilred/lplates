@@ -1,12 +1,14 @@
 /// <reference types="vite/client" />
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { createWorker, PSM } from 'tesseract.js';
 import { prepareVideoFrame } from '../utils/roiPreprocessor';
+import { recognizeGlyphs } from '../utils/charMiniCnn';
+import { getHypotheses, normalizePlateText } from '../utils/plateFormats';
 
 export interface OCRResult {
   text: string;
   confidence: number;
   isStable: boolean;
+  country?: string;
   plateImage?: ImageData;
 }
 
@@ -15,7 +17,66 @@ export interface OCRTestResultDetail {
   confidence: number;
   isStable: boolean;
   timestamp: number;
+  country?: string;
 }
+
+interface FrameCandidate {
+  text: string;
+  conf: number;
+  minConf: number;
+}
+
+const CONSENSUS_THRESHOLD = 2;
+const MAX_BUFFER_SIZE = 30;
+const MAX_MISSED_FRAMES = 15;
+const MIN_AVG_CONFIDENCE = 0.45;
+const MIN_CHAR_CONFIDENCE = 0.15;
+
+const resolvePlateText = (
+  rawText: string,
+  chars: Array<{ char: string; confidence: number }>
+): { text: string; confidence: number; minConfidence: number } => {
+  const normalized = normalizePlateText(rawText);
+  const statsFor = (indices: number[]) => {
+    const kept = indices.map((index) => chars[index]).filter(Boolean);
+    if (kept.length === 0) return { confidence: 0, minConfidence: 0 };
+    return {
+      confidence: kept.reduce((sum, item) => sum + item.confidence, 0) / kept.length,
+      minConfidence: kept.reduce((min, item) => Math.min(min, item.confidence), 1),
+    };
+  };
+  const allIndices = normalized.split('').map((_, index) => index);
+  if (getHypotheses(normalized).length > 0) {
+    return { text: normalized, ...statsFor(allIndices) };
+  }
+
+  const evaluateDeletions = (deletions: number[]) => {
+    const deleteSet = new Set(deletions);
+    const keptIndices = allIndices.filter((index) => !deleteSet.has(index));
+    const candidate = keptIndices.map((index) => chars[index]?.char ?? '').join('');
+    if (!candidate || getHypotheses(candidate).length === 0) return null;
+    const stats = statsFor(keptIndices);
+    return { text: candidate, ...stats, score: stats.minConfidence + stats.confidence };
+  };
+
+  for (let count = 1; count <= 2; count++) {
+    let best: { text: string; confidence: number; minConfidence: number; score: number } | null = null;
+    const indices = allIndices;
+    const visit = (start: number, chosen: number[]) => {
+      if (chosen.length === count) {
+        const result = evaluateDeletions(chosen);
+        if (result && (!best || result.score > best.score)) best = result;
+        return;
+      }
+      for (let index = start; index < indices.length; index++) {
+        visit(index + 1, [...chosen, indices[index]]);
+      }
+    };
+    visit(0, []);
+    if (best) return best;
+  }
+  return { text: normalized, ...statsFor(allIndices) };
+};
 
 export const useOCR = (
   isActive: boolean,
@@ -25,27 +86,19 @@ export const useOCR = (
   const [isOCRReady, setIsOCRReady] = useState(false);
   const [lastResult, setLastResult] = useState<OCRResult | null>(null);
   const [previewResult, setPreviewResult] = useState<OCRResult | null>(null);
-  const [initError, setInitError] = useState<string | null>(null);
-  
-  const resultsBufferRef = useRef<{text: string, conf: number}[]>([]);
+  const [initError] = useState<string | null>(null);
+
+  const resultsBufferRef = useRef<FrameCandidate[]>([]);
   const missedFramesRef = useRef(0);
-  const MAX_BUFFER_SIZE = 30; // More memory for shaky mobile cameras
-  const CONSENSUS_THRESHOLD = 2;
-  const MAX_MISSED_FRAMES = 15; // Be more patient on mobile
-  
-  const workerRef = useRef<Tesseract.Worker | null>(null);
   const requestRef = useRef<number | null>(null);
-  const isProcessingRef = useRef(false);
   const lastProcessTimeRef = useRef<number>(0);
   const isPageVisibleRef = useRef(!document.hidden);
-
   const isActiveRef = useRef(isActive);
-  
+
   useEffect(() => {
     isActiveRef.current = isActive;
   }, [isActive]);
 
-  // Pause OCR loop when page is hidden to prevent device overheating
   useEffect(() => {
     const handleVisibilityChange = () => {
       isPageVisibleRef.current = !document.hidden;
@@ -54,71 +107,39 @@ export const useOCR = (
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, []);
 
-  // 1. Initialize Tesseract Worker
   useEffect(() => {
-    const initWorker = async () => {
-      if (!isActive) return;
-      try {
-        const worker = await createWorker('eng');
-        
-        // Russian plates use letters that look like Latin: A, B, E, K, M, H, O, P, C, T, X, Y
-        const whitelist = '0123456789ABEKMHOPCTXYАВЕКМНОРСТХУ';
-        
-        await worker.setParameters({
-          tessedit_char_whitelist: whitelist,
-          tessedit_pageseg_mode: PSM.SINGLE_LINE,
-        });
-        
-        if (isActiveRef.current) {
-          workerRef.current = worker;
-          setIsOCRReady(true);
-        } else {
-          await worker.terminate();
-        }
-      } catch (e) {
-        if (isActiveRef.current) {
-          const errorMsg = e instanceof Error ? e.message : 'Failed to init Tesseract';
-          console.error('❌ Tesseract Init Error:', errorMsg);
-          setInitError(errorMsg);
-        }
-      }
-    };
-
-    initWorker();
-
-    return () => {
-      if (workerRef.current) {
-        const worker = workerRef.current;
-        workerRef.current = null;
-        // Delay termination to allow any active recognize() job to finish or abort cleanly
-        // This prevents the "TypeError: Cannot read properties of null (reading 'postMessage')"
-        setTimeout(() => {
-          worker.terminate().catch(() => {});
-        }, 100);
-      }
-      setIsOCRReady(false);
-    };
+    setIsOCRReady(isActive);
+    if (!isActive) {
+      resultsBufferRef.current = [];
+      missedFramesRef.current = 0;
+      setLastResult(null);
+      setPreviewResult(null);
+    }
   }, [isActive]);
 
-  // 2. Main processing loop
+  const emitTestResult = useCallback((detail: Omit<OCRTestResultDetail, 'timestamp'>) => {
+    if (import.meta.env.DEV && typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent<OCRTestResultDetail>('__test_ocr_result__', {
+          detail: { ...detail, timestamp: performance.now() },
+        })
+      );
+    }
+  }, []);
+
   const processFrame = useCallback(async (time: number) => {
-    if (!isActiveRef.current || !videoRef.current || !isOCRReady || !workerRef.current || isProcessingRef.current) {
+    if (!isActiveRef.current || !videoRef.current || !isOCRReady) {
       requestRef.current = requestAnimationFrame(processFrame);
       return;
     }
-
-    // Pause when tab is hidden to avoid device overheating
     if (!isPageVisibleRef.current) {
       requestRef.current = requestAnimationFrame(processFrame);
       return;
     }
-
-    // Throttle: process every 150ms for a good balance of responsiveness and CPU usage
     if (time - lastProcessTimeRef.current < 150) {
       requestRef.current = requestAnimationFrame(processFrame);
       return;
     }
-    
     const video = videoRef.current;
     if (video.readyState < 2) {
       requestRef.current = requestAnimationFrame(processFrame);
@@ -127,175 +148,103 @@ export const useOCR = (
 
     try {
       lastProcessTimeRef.current = time;
-      const plateImage = prepareVideoFrame(video, viewfinderRef?.current ?? null);
+      const frame = prepareVideoFrame(video, viewfinderRef?.current ?? null);
+      if (frame && frame.glyphs.length >= 4) {
+        const recognition = recognizeGlyphs(frame.glyphs);
+        const resolved = resolvePlateText(recognition.text, recognition.chars);
+        const cleanText = resolved.text;
+        const confidence = resolved.confidence;
+        const minConfidence = resolved.minConfidence;
+        const hypotheses = getHypotheses(cleanText);
+        const country = hypotheses[0]?.country;
 
-      if (plateImage) {
-        missedFramesRef.current = 0; // Reset missed frames
-        isProcessingRef.current = true;
-
-        try {
-          const canvas = document.createElement('canvas');
-          canvas.width = plateImage.width;
-          canvas.height = plateImage.height;
-          canvas.getContext('2d')?.putImageData(plateImage, 0, 0);
-
-          // Defensive check: worker might have been terminated by useEffect cleanup
-          if (!workerRef.current || !isActiveRef.current) {
-            isProcessingRef.current = false;
-            return;
+        if (cleanText) {
+          missedFramesRef.current = 0;
+          setPreviewResult({
+            text: cleanText,
+            confidence,
+            isStable: false,
+            country,
+            plateImage: frame.plateImage,
+          });
+          resultsBufferRef.current.push({
+            text: cleanText,
+            conf: confidence,
+            minConf: minConfidence,
+          });
+          if (resultsBufferRef.current.length > MAX_BUFFER_SIZE) {
+            resultsBufferRef.current.shift();
           }
 
-          const { data: { text, confidence } } = await workerRef.current.recognize(canvas);
-          
-          // Check again after await - vital for avoid crashes on unmount
-          if (!workerRef.current || !isActiveRef.current) {
-            isProcessingRef.current = false;
-            return;
+          const counts: Record<
+            string,
+            { count: number; sumConf: number; minConf: number }
+          > = {};
+          for (const candidate of resultsBufferRef.current) {
+            const entry = counts[candidate.text] ?? {
+              count: 0,
+              sumConf: 0,
+              minConf: 1,
+            };
+            entry.count++;
+            entry.sumConf += candidate.conf;
+            entry.minConf = Math.min(entry.minConf, candidate.minConf);
+            counts[candidate.text] = entry;
           }
 
-          // 1. First pass: clean from anything except valid license plate chars
-          const rawText = text.replace(/[^0123456789ABEKMHOPCTXYАВЕКМНОРСТХУ]/g, '').trim();
+          const candidates = Object.keys(counts);
+          candidates.sort((a, b) => counts[b].count - counts[a].count);
+          const stableCandidate =
+            candidates.find((text) => {
+              const entry = counts[text];
+              const avg = entry.sumConf / entry.count;
+              return (
+                entry.count >= CONSENSUS_THRESHOLD &&
+                avg >= MIN_AVG_CONFIDENCE &&
+                entry.minConf >= MIN_CHAR_CONFIDENCE &&
+                getHypotheses(text).length > 0
+              );
+            }) ?? null;
+          const bestText = stableCandidate ?? candidates[0];
+          const bestInfo = counts[bestText];
+          const bestConfidence = bestInfo.sumConf / bestInfo.count;
+          const bestHypotheses = getHypotheses(bestText);
+          const bestCountry = bestHypotheses[0]?.country;
+          const isStableMatch = stableCandidate !== null;
 
-          // 2. Flexible Pattern Match: [Letter/0][3 Digits/T][2 Letters/0] + [Optional 2-3 Digits/T]
-          // Making the region optional helps with stability
-          const flexiblePattern = /[ABEKMHOPCTXYАВЕКМНОРСТХУ0][0-9T]{3}[ABEKMHOPCTXYАВЕКМНОРСТХУ0]{2}\s*([0-9T]{2,3})?/i;
-          const match = rawText.match(flexiblePattern);
-          
-          let cleanText = '';
-            if (match) {
-              cleanText = match[0]
-                .replace(/\s/g, '') // CRITICAL: Remove spaces before consensus
-                .replace(/T/g, '7')
-                .replace(/0/g, (_, offset) => {
-                  // If we removed spaces, offset might change. Use the original string context.
-                  // But here match[0] is already the substring.
-                  const pos = offset;
-                  if (pos === 0 || pos === 4 || pos === 5) return 'O';
-                  return '0';
-                });
-            }
+          emitTestResult({
+            text: bestText,
+            confidence: bestConfidence,
+            isStable: isStableMatch,
+            country: bestCountry,
+          });
 
-          if (cleanText) {
-            missedFramesRef.current = 0; // Found something valid
-
-            // Set preview result
-            setPreviewResult({
-              text: cleanText,
-              confidence: confidence,
-              isStable: false,
-              plateImage
+          if (isStableMatch) {
+            setLastResult({
+              text: bestText,
+              confidence: bestConfidence,
+              isStable: true,
+              country: bestCountry,
+              plateImage: frame.plateImage,
             });
-
-            // Add to stability buffer
-            resultsBufferRef.current.push({ text: cleanText, conf: confidence });
-            if (resultsBufferRef.current.length > MAX_BUFFER_SIZE) resultsBufferRef.current.shift();
-
-            // Find consensus
-            const counts: Record<string, { count: number, sumConf: number }> = {};
-            resultsBufferRef.current.forEach(r => {
-              if (!counts[r.text]) counts[r.text] = { count: 0, sumConf: 0 };
-              counts[r.text].count++;
-              counts[r.text].sumConf += r.conf;
-            });
-
-            const candidates = Object.keys(counts);
-            
-            // Separate full plates (>=8) and partial plates
-            const fullPlates = candidates.filter(c => c.length >= 8);
-            
-            let bestText = '';
-            let isStableMatch = false;
-
-            // Priority 1: Best Full Plate that meets threshold AND confidence
-            if (fullPlates.length > 0) {
-              // Sort ONLY by count (8 and 9 chars are equal priority)
-              fullPlates.sort((a, b) => counts[b].count - counts[a].count);
-              
-              const topFull = fullPlates[0];
-              
-              // Only stable if it's frequent (matched at least twice)
-              // We trust consensus more than Tesseract's confidence score for long strings
-              if (counts[topFull].count >= CONSENSUS_THRESHOLD) {
-                bestText = topFull;
-                isStableMatch = true;
-              }
-            }
-
-            // Priority 2: If no stable full plate, pick any most frequent plate for preview
-            if (!bestText) {
-              candidates.sort((a, b) => counts[b].count - counts[a].count);
-              bestText = candidates[0];
-            }
-
-            const bestInfo = counts[bestText];
-
-            // Read-only test telemetry for the benchmark harness (does not alter OCR logic).
-            // The DEV guard lets production builds tree-shake this hook completely.
-            if (import.meta.env.DEV && typeof window !== 'undefined') {
-              const detail: OCRTestResultDetail = {
-                text: bestText,
-                confidence: bestInfo.sumConf / bestInfo.count,
-                isStable: isStableMatch,
-                timestamp: performance.now()
-              };
-              window.dispatchEvent(new CustomEvent('__test_ocr_result__', { detail }));
-            }
-
-            // Stable only if we found a full plate with enough matches
-            if (isStableMatch) {
-              setLastResult({
-                text: bestText,
-                confidence: bestInfo.sumConf / bestInfo.count,
-                isStable: true,
-                plateImage
-              });
-            } else {
-              setPreviewResult({
-                text: bestText,
-                confidence: bestInfo.sumConf / bestInfo.count,
-                isStable: false,
-                plateImage
-              });
-              setLastResult(null);
-            }
           } else {
-            // No match in this frame, but keep previous preview for a few frames
-            if (import.meta.env.DEV && typeof window !== 'undefined') {
-              const detail: OCRTestResultDetail = {
-                text: '',
-                confidence,
-                isStable: false,
-                timestamp: performance.now()
-              };
-              window.dispatchEvent(new CustomEvent('__test_ocr_result__', { detail }));
-            }
-            if (missedFramesRef.current > 3) {
-              setPreviewResult(null);
-            }
+            setPreviewResult({
+              text: bestText,
+              confidence: bestConfidence,
+              isStable: false,
+              country: bestCountry,
+              plateImage: frame.plateImage,
+            });
             setLastResult(null);
           }
-        } catch (err) {
-          // If worker was terminated or component deactivated, ignore the error
-          if (workerRef.current && isActiveRef.current) {
-            console.error('Tesseract recognition error:', err);
-          }
-        } finally {
-          isProcessingRef.current = false;
+        } else {
+          emitTestResult({ text: '', confidence: 0, isStable: false });
+          if (missedFramesRef.current > 3) setPreviewResult(null);
+          setLastResult(null);
         }
       } else {
-        // No plate candidate in this processed frame; expose it to the test hook.
-        if (import.meta.env.DEV && typeof window !== 'undefined') {
-          const detail: OCRTestResultDetail = {
-            text: '',
-            confidence: 0,
-            isStable: false,
-            timestamp: performance.now()
-          };
-          window.dispatchEvent(new CustomEvent('__test_ocr_result__', { detail }));
-        }
-        // Shaky camera support: don't clear buffer immediately
+        emitTestResult({ text: '', confidence: 0, isStable: false });
         missedFramesRef.current++;
-        
         if (missedFramesRef.current >= MAX_MISSED_FRAMES) {
           if (resultsBufferRef.current.length > 0) {
             resultsBufferRef.current = [];
@@ -303,20 +252,19 @@ export const useOCR = (
             setLastResult(null);
           }
         } else if (resultsBufferRef.current.length > 0 && missedFramesRef.current % 2 === 0) {
-          // Slow fade out
           resultsBufferRef.current.shift();
         }
       }
-    } catch (e) {
+    } catch (error) {
       if (isActiveRef.current) {
-        console.error('OCR Process Error:', e);
+        console.error('OCR Process Error:', error);
       }
     }
 
     if (isActiveRef.current) {
       requestRef.current = requestAnimationFrame(processFrame);
     }
-  }, [isOCRReady, videoRef, viewfinderRef]);
+  }, [emitTestResult, isOCRReady, videoRef, viewfinderRef]);
 
   useEffect(() => {
     if (isActive && isOCRReady && !initError) {
@@ -332,6 +280,6 @@ export const useOCR = (
     lastResult,
     previewResult,
     isModelLoading: !isOCRReady && !initError,
-    error: initError
+    error: initError,
   };
 };

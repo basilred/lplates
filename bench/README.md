@@ -136,33 +136,39 @@ latency (детекция/варп/распознавание). Это буде�
 метрик качества (latency/frames-to-stable считаются только по стабильным
 результатам).
 
-## Пайплайны этапов 1–2
+## Пайплайны этапов 1–3
 
-Начиная с этапа 1 сканер не использует OpenCV.js: кадр обрезается по видоискателю
-520:112 и готовится в `src/utils/roiPreprocessor.ts`. Этап 2 добавил выделение
-плашки по светлой компоненте, адаптивную бинаризацию по интегральному
-изображению и проекционную сегментацию символов в каноническую полосу 520:112
-(с безопасным fallback на бинаризованный ROI). Распознавание по-прежнему
-поддерживает только RU-номера; UA/DE/CZ/BY остаются целью этапов 3–4.
+- **Этап 1 (`ts-fixed-roi+tesseract`)**: fixed ROI 520:112, TS-препроцессинг
+  вместо OpenCV.js, text gate, Tesseract.
+- **Этап 2 (`ts-segmented+tesseract`)**: выделение плашки, адаптивная
+  бинаризация, проекционная сегментация в полосу 520:112, Tesseract.
+- **Этап 3 (`ts-mini-cnn`)**: исправленная сегментация в глифы `32×32`,
+  локальная mini-CNN на 36 классов `A–Z/0–9` без Tesseract/CDN, TS-реестр
+  форматов RU/UA/BY/DE/CZ и confidence/format guard для stable capture.
+  Модель обучается dev-only скриптами `scripts/ocr/export_charset.py` и
+  `scripts/ocr/train_mini_cnn.py` (прогресс по стадиям/эпохам) на train-пуле
+  этапа 0; веса лежат в `src/models/charMiniCnnModel.ts`.
 
 ```bash
 # Smoke после изменения пайплайна
 npx playwright test -c playwright.bench.config.ts --grep smoke
 
-# Полный прогон и отчёт этапа 2
+# Полный прогон и отчёт этапа 3
 npx playwright test -c playwright.bench.config.ts --grep "benchmark:"
 .venv-bench/bin/python scripts/bench/metrics.py \
   --predictions bench/results/raw/predictions.jsonl \
-  --label stage-2 --stage 2 --pipeline-id ts-segmented+tesseract
+  --label stage-3 --stage 3 --pipeline-id ts-mini-cnn
 
 # Сравнение с baseline
-NEW=$(ls -t bench/results/runs/*__stage-2__*.json | head -1)
+NEW=$(ls -t bench/results/runs/*__stage-3__*.json | head -1)
 .venv-bench/bin/python scripts/bench/metrics.py \
   --compare bench/results/BASELINE.json --with "$NEW"
 ```
 
-Для этапа 1 используется `--pipeline-id ts-fixed-roi+tesseract --stage 1 --label stage-1`;
-его отчёт сохранён в `HISTORY.md`.
+Отчёты этапов 1–2 сохранены в `HISTORY.md` (`ts-fixed-roi+tesseract` и
+`ts-segmented+tesseract`). Для этапа 3 дополнительно считаются
+`stablePrecision`, `wrongStableCount` и `wrongStableRate`; пороги
+`minStablePrecision`/`maxWrongStableRate` заданы в `bench/thresholds.yaml`.
 
 ## Метрики и отчёты
 
@@ -202,7 +208,7 @@ false-stable на негативах, latency p50/p95 и frames-to-stable p50/p9
   whitelist символов в `src/hooks/useOCR.ts` заточены под RU-формат, поэтому
   baseline по UA/DE/CZ/BY ожидаемо пустой и не считается регрессией. Осмысленная
   проверка этапа 0 и сравнение «до/после» — по RU-срезу; остальные страны уже
-  лежат в корпусе и станут основным сигналом этапов 3–4.
+  лежат в корпусе и станут основным сигналом этапов 4–5.
 - Field-test фотографии с телефона **не входят** в корпус: на текущий момент
   доступны только российские номера, а корпус должен покрывать разные страны.
   Их добавление запланировано на более поздний этап (только eval, никогда train).
@@ -222,12 +228,13 @@ false-stable на негативах, latency p50/p95 и frames-to-stable p50/p9
 - **Этап 2 (реализован, бывший 1.5):** выделение плашки, адаптивная бинаризация,
   проекционная сегментация символов и полоса 520:112; отчёт `stage-2` в
   `HISTORY.md`; распознавание всё ещё Tesseract + RU-only.
-- **Этап 3 (бывший 2):** mini-CNN вместо Tesseract для символов A–Z/0–9 + реестр
-  форматов RU/UA/BY/DE/CZ в TS; отказ от загрузки Tesseract с CDN.
+- **Этап 3 (реализован, бывший 2):** локальная mini-CNN вместо Tesseract для
+  символов A–Z/0–9, TS-реестр форматов RU/UA/BY/DE/CZ, offline-инференс без
+  CDN, confidence/format guard; отчёт `stage-3` в `HISTORY.md`.
 - **Этап 4 (бывший 3):** страно-независимое распознавание в два слоя (символы +
-  ранжиренные гипотезы стран + консенсус кадров), интеграция с `LookupPanel`.
-- **Этап 5 (бывший 4):** удаление Tesseract и мёртвых моделей из сборки,
-  оптимизация веса PWA/офлайна, финальная проверка по тому же стенду и порогам.
+  ранжированные гипотезы стран + консенсус кадров), интеграция с `LookupPanel`.
+- **Этап 5 (бывший 4):** удаление мёртвых моделей и остатков старых ассетов из
+  сборки, оптимизация веса PWA/офлайна, финальная проверка по стенду и порогам.
 
 Каждый этап подтверждается новым прогоном `metrics.py` и сравнением с
 `BASELINE.json`; изменение корпуса требует нового baseline и явной пометки

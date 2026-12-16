@@ -1,0 +1,52 @@
+import { describe, it, expect } from 'vitest';
+import { CHAR_CLASSES, MINI_CNN_META } from '../models/charMiniCnnModel';
+import { recognizeGlyph, recognizeGlyphs } from './charMiniCnn';
+import type { Glyph } from './roiPreprocessor';
+
+const blank = () => new Float32Array(32 * 32);
+const withBar = () => {
+  const pixels = new Float32Array(32 * 32);
+  for (let y = 5; y < 27; y++) {
+    for (let x = 13; x < 19; x++) pixels[y * 32 + x] = 1;
+  }
+  return pixels;
+};
+
+describe('charMiniCnn', () => {
+  it('exports 36 classes and compact metadata', () => {
+    expect(CHAR_CLASSES).toBe('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ');
+    expect(MINI_CNN_META.imageSize).toBe(32);
+    expect(MINI_CNN_META.classes).toBe(CHAR_CLASSES);
+  });
+
+  it('returns deterministic finite probabilities summing to one', () => {
+    const first = recognizeGlyph(withBar());
+    const second = recognizeGlyph(withBar());
+    expect(first.classId).toBe(second.classId);
+    expect(first.char).toBe(second.char);
+    expect(first.confidence).toBeCloseTo(second.confidence, 8);
+    expect(first.confidence).toBeGreaterThan(0);
+    expect(first.confidence).toBeLessThanOrEqual(1);
+    expect(CHAR_CLASSES).toContain(first.char);
+    expect(first.probabilities).toHaveLength(36);
+    const sum = Array.from(first.probabilities).reduce((total, value) => total + value, 0);
+    expect(sum).toBeCloseTo(1, 5);
+  });
+
+  it('handles blank glyphs and glyph sequences', () => {
+    const blankResult = recognizeGlyph(blank());
+    expect(Number.isFinite(blankResult.confidence)).toBe(true);
+    const glyphs: Glyph[] = [withBar(), blank(), withBar()].map((pixels, index) => ({
+      box: { x: index * 10, y: 0, width: 10, height: 20 },
+      pixels,
+    }));
+    const sequence = recognizeGlyphs(glyphs);
+    expect(sequence.text).toHaveLength(3);
+    expect(sequence.confidence).toBeGreaterThan(0);
+    expect(sequence.minConfidence).toBeGreaterThan(0);
+  });
+
+  it('rejects wrong glyph dimensions', () => {
+    expect(() => recognizeGlyph(new Float32Array(10))).toThrow(/Expected 1024/);
+  });
+});
