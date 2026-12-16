@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "sources": {
+    "nomeroff-detector-2018-11-20": {
+      "filename": "autoriaNumberplateDataset-2018-11-20.zip",
+      "sha256": "b452f7a7af4f314cf375ba915211c80e82cc21a864e14db0cd783f8d6de25789",
+      "size": 987837315,
+      "snapshot": "2018-11-20",
+      "url": "https://nomeroff.net.ua/datasets/autoriaNumberplateDataset-2018-11-20.zip"
+    },
+    "nomeroff-ocr-by-2020-10-09": {
+      "filename": "autoriaNumberplateOcrBy-2020-10-09.zip",
+      "sha256": "a7edb478a004fd9d433421fcd4eb0bddbe0bcaa3b74c3f2fbb1bc6f9554da850",
+      "size": 172285902,
+      "snapshot": "2020-10-09",
+      "url": "https://nomeroff.net.ua/datasets/autoriaNumberplateOcrBy-2020-10-09.zip"
+    },
+    "nomeroff-ocr-eu-2023-01-30": {
+      "filename": "autoriaNumberplateOcrEu-2023-01-30.zip",
+      "sha256": "583e1b2c8b9fc4e7ff60703843cc9c7aa85967ba1412dd6f88cb1b54d56d98c5",
+      "size": 5461899109,
+      "snapshot": "2023-01-30",
+      "url": "https://nomeroff.net.ua/datasets/autoriaNumberplateOcrEu-2023-01-30.zip"
+    },
+    "nomeroff-ocr-ru-2021-09-01": {
+      "filename": "autoriaNumberplateOcrRu-2021-09-01.zip",
+      "sha256": "35a6fb8054071b53b9410ddc277832564db0cb3ae412831d5d83471892b26039",
+      "size": 1499299647,
+      "snapshot": "2021-09-01",
+      "url": "https://nomeroff.net.ua/datasets/autoriaNumberplateOcrRu-2021-09-01.zip"
+    },
+    "nomeroff-ocr-ua-1995-2023-01-26": {
+      "filename": "autoriaNumberplateOcrUa-1995-2023-01-26.zip",
+      "sha256": "ed2b1bd978912fb7f6aa8d60227563c6f1a5c073a346241cb78b06ad39cf60c5",
+      "size": 1564248822,
+      "snapshot": "1995-2023-01-26",
+      "url": "https://nomeroff.net.ua/datasets/autoriaNumberplateOcrUa-1995-2023-01-26.zip"
+    }
+  }
+}

@@ -61,3 +61,8 @@ docs/superpowers/
 
 # Agent configs
 .claude/
+
+# Benchmark local-only artifacts (fixtures and raw predictions)
+.venv-bench/
+bench/results/raw/
+scripts/bench/__pycache__/

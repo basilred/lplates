@@ -1,0 +1,5 @@
+# Dev-only dependencies for the Stage 0 LPR benchmark tooling.
+# Runtime application dependencies are intentionally not listed here.
+Pillow>=10.0
+tqdm>=4.66
+PyYAML>=6.0
