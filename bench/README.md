@@ -45,6 +45,16 @@ python3 -m venv .venv-bench
 .venv-bench/bin/python -m unittest discover -s scripts/bench -t scripts/bench -v
 ```
 
+## Индикация прогресса
+
+Долгие операции (`ingest.py`: скачивание/хэширование/распаковка,
+`build_corpus.py`: парсинг аннотаций, извлечение признаков, рендер и негативы)
+показывают прогресс с количеством, процентом, скоростью и ETA. В терминале это
+анимированный `tqdm`-бар; в IDE/CI и при перенаправлении stderr — периодические
+строки. Флаг `--quiet` отключает прогресс и сводки. У Playwright-раннера
+длинного прогона есть строки `[bench] N/300 (...)` каждые
+`BENCH_PROGRESS_EVERY` фикстур (по умолчанию 10).
+
 ## Скачивание источников
 
 ```bash
@@ -111,7 +121,7 @@ npx playwright test -c playwright.bench.config.ts --grep benchmark
 событие отключено). Результаты пишутся в
 `bench/results/raw/predictions.jsonl` (+ `.meta.json`). Переменные окружения:
 `BENCH_MANIFEST`, `BENCH_OUT`, `BENCH_LIMIT`, `BENCH_POSITIVE_TIMEOUT_MS`,
-`BENCH_NEGATIVE_TIMEOUT_MS`.
+`BENCH_NEGATIVE_TIMEOUT_MS`, `BENCH_PROGRESS_EVERY`.
 
 Ограничение black-box подхода: раннер измеряет время от клика до первого
 стабильного результата и число обработанных кадров, но не даёт по-стадийную

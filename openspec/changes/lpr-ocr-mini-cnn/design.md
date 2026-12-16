@@ -37,7 +37,8 @@
 `scripts/ocr/train_mini_cnn.py` (отдельный `.venv-train`, PyTorch CPU, не попадает в runtime) обучает компактную CNN:
 - Conv3×3(1→8)+ReLU+MaxPool → Conv3×3(8→16)+ReLU+MaxPool → Conv3×3(16→24)+ReLU+MaxPool → Dense(384→64)+ReLU → Dense(64→36)+Softmax;
 - аугментации: малые сдвиги/повороты/масштаб/яркость; class weights/балансировка; early stopping по val accuracy;
-- экспорт весов в `src/models/charMiniCnnModel.ts` (квантованные int8/fixed-point base64 + масштабы/метаданные, целевой размер ≤ ~100–150 КБ) с детерминированным seed.
+- экспорт весов в `src/models/charMiniCnnModel.ts` (квантованные int8/fixed-point base64 + масштабы/метаданные, целевой размер ≤ ~100–150 КБ) с детерминированным seed;
+- длинные стадии экспорта charset и обучения печатают прогресс (количество/процент/скорость/ETA): tqdm по эпохам и батчам в Python-скрипте обучения и периодические строки/бар при экспорте charset, чтобы прогон был наблюдаем в терминале и non-TTY.
 Альтернативы: tfjs/onnxruntime — лишний вес и зависимость; старые модели `char_classifier` — чужие/неподконтрольные и без метрик; Tesseract — текущая проблема.
 
 ### 3. Инференс на чистом TS

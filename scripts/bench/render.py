@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import random
-import sys
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from PIL import Image, ImageStat
+
+from common import progress_bar
 
 
 def _intersects(
@@ -26,19 +27,6 @@ def _intersects(
         or p_left >= b_right
         or p_bottom <= b_top
         or p_top >= b_bottom
-    )
-
-
-def _make_tqdm(total: int, desc: str, quiet: bool):
-    from tqdm import tqdm
-
-    return tqdm(
-        total=total,
-        desc=desc,
-        unit="patch",
-        disable=quiet or not sys.stderr.isatty(),
-        dynamic_ncols=True,
-        leave=True,
     )
 
 
@@ -63,7 +51,7 @@ def generate_detector_patches(
     patches: List[Dict[str, Any]] = []
     used_images = 0
 
-    with _make_tqdm(count, desc, quiet) as bar:
+    with progress_bar(count, desc, quiet=quiet, unit="patch") as bar:
         for entry in order:
             if len(patches) >= count:
                 break

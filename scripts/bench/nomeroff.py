@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 from typing import Any, Dict, Iterable, Iterator, List, Optional
 
-from common import EXTRACTED_DIR, write_json
+from common import EXTRACTED_DIR, progress_bar, write_json
 from formats import get_registry
 from normalize import normalize_plate
 
@@ -16,19 +15,6 @@ IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
 
 def source_root(source_id: str) -> Path:
     return EXTRACTED_DIR / source_id
-
-
-def _make_tqdm(total: int, desc: str, quiet: bool):
-    from tqdm import tqdm
-
-    return tqdm(
-        total=total,
-        desc=desc,
-        unit="file",
-        disable=quiet or not sys.stderr.isatty(),
-        dynamic_ncols=True,
-        leave=True,
-    )
 
 
 def _image_index(root: Path) -> Dict[str, Path]:
@@ -90,7 +76,7 @@ def parse_ocr_records(
         "bySplit": {},
     }
 
-    with _make_tqdm(len(annotation_files), f"parse {source_id}", quiet) as bar:
+    with progress_bar(len(annotation_files), f"parse {source_id}", quiet=quiet, unit="file") as bar:
         for ann_path in annotation_files:
             bar.update(1)
             split = ann_path.parent.parent.name
