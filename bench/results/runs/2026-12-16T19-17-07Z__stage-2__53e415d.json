@@ -3862,6 +3862,44 @@
     "model": "tesseract.js-eng",
     "version": "2.10.2"
   },
+  "review": {
+    "caveats": [
+      "RU exact-match is still only 7/80 (8.8%); overall exact-match is 7/280 (2.5%).",
+      "Stable precision on positives dropped from 4/5 (80%) at stage 1 to 7/21 (33.3%) at stage 2: 14 stable results are wrong, which risks auto-capturing incorrect plates.",
+      "Negative false-stable rate remains 0%.",
+      "Character segmentation can still lose part of the plate or region digits (for example ru-0001 loses 178 in the assembled strip), although fallback prevents empty drops.",
+      "Latency p95 is not directly comparable across stages because it is measured only on stable frames (21 at stage 2 vs 5 at stage 1); p50 is 343 ms.",
+      "UA/DE/CZ/BY remain expected zero because recognition is still Tesseract + RU-only."
+    ],
+    "comparison": {
+      "baseline": {
+        "cer": 0.987642,
+        "ruExactMatch": 0.025,
+        "stableCount": 3
+      },
+      "stage1": {
+        "cer": 0.98,
+        "exactStable": 4,
+        "ruExactMatch": 0.05,
+        "stableCount": 5,
+        "stablePrecision": 0.8
+      },
+      "stage2": {
+        "cer": 0.923,
+        "exactStable": 7,
+        "ruExactMatch": 0.0875,
+        "stableCount": 21,
+        "stablePrecision": 0.333333
+      }
+    },
+    "followUps": [
+      "Stage 3 (mini-CNN) must include segmentation fixes and a wrong-stable/stable-precision guard on positives.",
+      "Track stable precision explicitly in addition to exact-match and negative false-stable.",
+      "Measure latency on a consistent stable-frame slice before comparing stages."
+    ],
+    "status": "accepted-intermediate",
+    "summary": "Stage 2 substantially improved OCR coverage and CER over stage 1, but absolute accuracy remains low and stable precision dropped; it is accepted as an intermediate preprocessing step before mini-CNN."
+  },
   "run": {
     "duplicatePredictions": 0,
     "extraPredictions": 0,
