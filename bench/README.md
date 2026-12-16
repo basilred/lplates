@@ -166,7 +166,8 @@ NEW=$(ls -t bench/results/runs/*__stage-3__*.json | head -1)
 ```
 
 Отчёты этапов 1–2 сохранены в `HISTORY.md` (`ts-fixed-roi+tesseract` и
-`ts-segmented+tesseract`). Для этапа 3 дополнительно считаются
+`ts-segmented+tesseract`). Этап 4 (UI/межстрановой слой) остаётся следующим
+нереализованным этапом; этап 5 выполнен досрочно. Для этапа 3 дополнительно считаются
 `stablePrecision`, `wrongStableCount` и `wrongStableRate`; пороги
 `minStablePrecision`/`maxWrongStableRate` заданы в `bench/thresholds.yaml`.
 
@@ -233,7 +234,7 @@ false-stable на негативах, latency p50/p95 и frames-to-stable p50/p9
   CDN, confidence/format guard; отчёт `stage-3` в `HISTORY.md`.
 - **Этап 4 (бывший 3):** страно-независимое распознавание в два слоя (символы +
   ранжированные гипотезы стран + консенсус кадров), интеграция с `LookupPanel`.
-- **Этап 5 (реализован, бывший 4):** удаление мёртвых моделей
+- **Этап 5 (реализован досрочно после этапа 3; бывший 4):** удаление мёртвых моделей
   `public/models/char_classifier` и `scripts/download-libs.js`; `dist` уменьшен с
   ~5.6 МБ до ~0.8 МБ, сборка больше не скачивает ассеты; финальная проверка пройдена.
 
