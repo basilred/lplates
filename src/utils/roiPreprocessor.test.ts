@@ -11,6 +11,10 @@ import {
   otsuThreshold,
   binarizeOtsu,
   preprocessRoiPixels,
+  findPlateBounds,
+  cropGray,
+  adaptiveInkMask,
+  segmentCharacters,
   type RgbaImage,
   type GrayImage,
 } from './roiPreprocessor';
@@ -306,5 +310,77 @@ describe('roiPreprocessor image pipeline', () => {
       return [value, value, value, 255];
     });
     expect(preprocessRoiPixels(weakNoise)).toBeNull();
+  });
+});
+
+describe('roiPreprocessor stage 2 plate isolation and segmentation', () => {
+  it('isolates a light plate on a dark background and joins split halves', () => {
+    const gray = makeGray(520, 112, (x, y) => {
+      const inPlate = x >= 50 && x < 470 && y >= 15 && y < 97;
+      if (!inPlate) return 25;
+      if (x >= 258 && x < 262) return 20;
+      const isChar = y >= 36 && y < 76 && x % 24 >= 6 && x % 24 < 14;
+      return isChar ? 30 : 235;
+    });
+    const bounds = findPlateBounds(gray);
+    expect(bounds).not.toBeNull();
+    expect(bounds!.left).toBeLessThanOrEqual(54);
+    expect(bounds!.right).toBeGreaterThanOrEqual(466);
+    expect(bounds!.top).toBeLessThanOrEqual(20);
+    expect(bounds!.bottom).toBeGreaterThanOrEqual(92);
+    const cropped = cropGray(gray, bounds!);
+    expect(cropped.width).toBeGreaterThan(400);
+  });
+
+  it('builds an adaptive ink mask across uneven illumination', () => {
+    const gray = makeGray(120, 40, (x, y) => {
+      const background = 170 + Math.floor((x / 119) * 70);
+      const isBar = x >= 20 && x < 26 && y >= 8 && y < 32;
+      const isBar2 = x >= 70 && x < 76 && y >= 8 && y < 32;
+      return isBar || isBar2 ? 20 : background;
+    });
+    const mask = adaptiveInkMask(gray);
+    expect(mask[20 * 120 + 22]).toBe(1);
+    expect(mask[20 * 120 + 72]).toBe(1);
+    expect(mask[2 * 120 + 2]).toBe(0);
+    expect(mask[20 * 120 + 100]).toBe(0);
+  });
+
+  it('segments separated character columns into a canonical 520x112 strip', () => {
+    const mask = new Uint8Array(640 * 160);
+    for (let charIndex = 0; charIndex < 9; charIndex++) {
+      const start = 30 + charIndex * 64;
+      for (let y = 30; y < 130; y++) {
+        for (let x = start; x < start + 34; x++) {
+          const border = x < start + 5 || x >= start + 29 || y < 35 || y >= 125;
+          if (border) mask[y * 640 + x] = 1;
+        }
+      }
+    }
+    const boxes = segmentCharacters(mask, 640, 160);
+    expect(boxes.length).toBe(9);
+    expect(boxes.every((box, index) => index === 0 || box.x > boxes[index - 1].x)).toBe(true);
+
+    const plate = makePlateImage();
+    const processed = preprocessRoiPixels(plate);
+    expect(processed).not.toBeNull();
+    expect(processed?.metrics.segmented).toBe(true);
+    expect(processed?.metrics.plateBounds).not.toBeNull();
+    expect(processed?.metrics.charCount).toBeGreaterThanOrEqual(4);
+    expect(processed?.plateImage.width).toBe(ROI_WIDTH);
+    expect(processed?.plateImage.height).toBe(ROI_HEIGHT);
+  });
+
+  it('falls back safely when no plate component can be isolated', () => {
+    const stripes = makeRgba(200, 50, (x) => {
+      const value = Math.floor(x / 10) % 2 === 0 ? 20 : 230;
+      return [value, value, value, 255];
+    });
+    const result = preprocessRoiPixels(stripes);
+    expect(result).not.toBeNull();
+    expect(result?.metrics.segmented).toBe(false);
+    expect(result?.metrics.plateBounds).toBeNull();
+    expect(result?.plateImage.width).toBe(ROI_WIDTH);
+    expect(result?.plateImage.height).toBe(ROI_HEIGHT);
   });
 });

@@ -46,6 +46,16 @@ export interface PreprocessMetrics {
   otsuThreshold: number;
   trimmed: boolean;
   bounds: TrimBounds;
+  plateBounds: TrimBounds | null;
+  segmented: boolean;
+  charCount: number;
+}
+
+export interface CharacterBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export interface PreprocessResult {
@@ -487,6 +497,385 @@ export const binarizeOtsu = (
   };
 };
 
+const centerIsMostlyLight = (gray: GrayImage, threshold: number): boolean => {
+  const x0 = Math.floor(gray.width * 0.25);
+  const x1 = Math.max(x0 + 1, Math.ceil(gray.width * 0.75));
+  const y0 = Math.floor(gray.height * 0.25);
+  const y1 = Math.max(y0 + 1, Math.ceil(gray.height * 0.75));
+  let dark = 0;
+  let light = 0;
+  for (let y = y0; y < Math.min(gray.height, y1); y++) {
+    const row = y * gray.width;
+    for (let x = x0; x < Math.min(gray.width, x1); x++) {
+      if (gray.data[row + x] > threshold) light++;
+      else dark++;
+    }
+  }
+  return light >= dark;
+};
+
+export const polarizeLightBackground = (gray: GrayImage): GrayImage => {
+  const threshold = otsuThreshold(gray);
+  if (centerIsMostlyLight(gray, threshold)) {
+    return { data: new Uint8Array(gray.data), width: gray.width, height: gray.height };
+  }
+  const inverted = new Uint8Array(gray.data.length);
+  for (let index = 0; index < gray.data.length; index++) {
+    inverted[index] = 255 - gray.data[index];
+  }
+  return { data: inverted, width: gray.width, height: gray.height };
+};
+
+export const findPlateBounds = (gray: GrayImage): TrimBounds | null => {
+  const { width, height, data } = gray;
+  const total = width * height;
+  if (total === 0) return null;
+  const threshold = otsuThreshold(gray);
+  const bright = new Uint8Array(total);
+  for (let index = 0; index < total; index++) {
+    bright[index] = data[index] > threshold ? 1 : 0;
+  }
+
+  interface Component {
+    area: number;
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+    touchesBorder: boolean;
+  }
+
+  const visited = new Uint8Array(total);
+  const components: Component[] = [];
+  const stack = new Int32Array(total);
+
+  for (let start = 0; start < total; start++) {
+    if (!bright[start] || visited[start]) continue;
+    let stackSize = 0;
+    stack[stackSize++] = start;
+    visited[start] = 1;
+    let area = 0;
+    let left = width;
+    let top = height;
+    let right = -1;
+    let bottom = -1;
+    let touchesBorder = false;
+
+    while (stackSize > 0) {
+      const index = stack[--stackSize];
+      const x = index % width;
+      const y = Math.floor(index / width);
+      area++;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+      if (x === 0 || y === 0 || x === width - 1 || y === height - 1) {
+        touchesBorder = true;
+      }
+
+      if (x + 1 < width) {
+        const next = index + 1;
+        if (bright[next] && !visited[next]) {
+          visited[next] = 1;
+          stack[stackSize++] = next;
+        }
+      }
+      if (x > 0) {
+        const next = index - 1;
+        if (bright[next] && !visited[next]) {
+          visited[next] = 1;
+          stack[stackSize++] = next;
+        }
+      }
+      if (y + 1 < height) {
+        const next = index + width;
+        if (bright[next] && !visited[next]) {
+          visited[next] = 1;
+          stack[stackSize++] = next;
+        }
+      }
+      if (y > 0) {
+        const next = index - width;
+        if (bright[next] && !visited[next]) {
+          visited[next] = 1;
+          stack[stackSize++] = next;
+        }
+      }
+    }
+
+    components.push({
+      area,
+      left,
+      top,
+      right: right + 1,
+      bottom: bottom + 1,
+      touchesBorder,
+    });
+  }
+
+  const candidates = components.filter((component) => {
+    const componentWidth = component.right - component.left;
+    const componentHeight = component.bottom - component.top;
+    const centerX = (component.left + component.right) / 2;
+    const centerY = (component.top + component.bottom) / 2;
+    return (
+      !component.touchesBorder &&
+      component.area >= total * 0.004 &&
+      componentHeight >= height * 0.22 &&
+      componentWidth >= width * 0.015 &&
+      centerX >= width * 0.08 &&
+      centerX <= width * 0.92 &&
+      centerY >= height * 0.22 &&
+      centerY <= height * 0.78
+    );
+  });
+  if (candidates.length === 0) return null;
+
+  candidates.sort((a, b) => b.area - a.area);
+  const main = candidates[0];
+  const plate: TrimBounds = {
+    left: main.left,
+    top: main.top,
+    right: main.right,
+    bottom: main.bottom,
+  };
+
+  for (let index = 1; index < candidates.length; index++) {
+    const other = candidates[index];
+    const verticalOverlap =
+      Math.min(plate.bottom, other.bottom) - Math.max(plate.top, other.top);
+    const minHeight = Math.min(
+      plate.bottom - plate.top,
+      other.bottom - other.top
+    );
+    const horizontalGap = Math.max(
+      plate.left - other.right,
+      other.left - plate.right,
+      0
+    );
+    if (verticalOverlap >= minHeight * 0.5 && horizontalGap <= width * 0.15) {
+      plate.left = Math.min(plate.left, other.left);
+      plate.top = Math.min(plate.top, other.top);
+      plate.right = Math.max(plate.right, other.right);
+      plate.bottom = Math.max(plate.bottom, other.bottom);
+    }
+  }
+
+  // The bright component bbox already follows the light plate field; do not
+  // pad it with dark frame pixels, otherwise they merge all columns in the
+  // projection step.
+  if (
+    plate.right - plate.left < width * 0.25 ||
+    plate.bottom - plate.top < height * 0.25
+  ) {
+    return null;
+  }
+  return plate;
+};
+
+export const cropGray = (gray: GrayImage, bounds: TrimBounds): GrayImage => {
+  const width = bounds.right - bounds.left;
+  const height = bounds.bottom - bounds.top;
+  if (width <= 0 || height <= 0) {
+    return { data: new Uint8Array(0), width: 0, height: 0 };
+  }
+  const output = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) {
+    const sourceStart = (bounds.top + y) * gray.width + bounds.left;
+    output.set(gray.data.subarray(sourceStart, sourceStart + width), y * width);
+  }
+  return { data: output, width, height };
+};
+
+export const adaptiveInkMask = (
+  gray: GrayImage,
+  radius = 12,
+  offset = 15
+): Uint8Array => {
+  const { width, height, data } = gray;
+  const mask = new Uint8Array(width * height);
+  if (width <= 0 || height <= 0) return mask;
+  const stride = width + 1;
+  const integral = new Int32Array(stride * (height + 1));
+  for (let y = 0; y < height; y++) {
+    let rowSum = 0;
+    const row = y * width;
+    for (let x = 0; x < width; x++) {
+      rowSum += data[row + x];
+      integral[(y + 1) * stride + (x + 1)] =
+        integral[y * stride + (x + 1)] + rowSum;
+    }
+  }
+  for (let y = 0; y < height; y++) {
+    const y0 = Math.max(0, y - radius);
+    const y1 = Math.min(height, y + radius + 1);
+    for (let x = 0; x < width; x++) {
+      const x0 = Math.max(0, x - radius);
+      const x1 = Math.min(width, x + radius + 1);
+      const sum =
+        integral[y1 * stride + x1] -
+        integral[y0 * stride + x1] -
+        integral[y1 * stride + x0] +
+        integral[y0 * stride + x0];
+      const mean = sum / ((x1 - x0) * (y1 - y0));
+      if (data[y * width + x] < mean - offset) {
+        mask[y * width + x] = 1;
+      }
+    }
+  }
+  return mask;
+};
+
+export const clearMaskBorder = (
+  mask: Uint8Array,
+  width: number,
+  height: number
+): Uint8Array => {
+  const result = new Uint8Array(mask);
+  const marginX = Math.max(1, Math.round(width * 0.015));
+  const marginY = Math.max(1, Math.round(height * 0.06));
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    const inVerticalMargin = y < marginY || y >= height - marginY;
+    for (let x = 0; x < width; x++) {
+      if (inVerticalMargin || x < marginX || x >= width - marginX) {
+        result[row + x] = 0;
+      }
+    }
+  }
+  return result;
+};
+
+export const segmentCharacters = (
+  mask: Uint8Array,
+  width: number,
+  height: number
+): CharacterBox[] => {
+  if (width <= 0 || height <= 0) return [];
+  const columnInk = new Uint16Array(width);
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    for (let x = 0; x < width; x++) {
+      if (mask[row + x]) columnInk[x]++;
+    }
+  }
+  const minColumnInk = Math.max(2, Math.round(height * 0.02));
+  const runs: Array<{ start: number; end: number }> = [];
+  let runStart = -1;
+  for (let x = 0; x <= width; x++) {
+    const active = x < width && columnInk[x] >= minColumnInk;
+    if (active && runStart < 0) {
+      runStart = x;
+    } else if (!active && runStart >= 0) {
+      runs.push({ start: runStart, end: x });
+      runStart = -1;
+    }
+  }
+
+  const boxes: CharacterBox[] = [];
+  for (const run of runs) {
+    let minY = height;
+    let maxY = -1;
+    for (let x = run.start; x < run.end; x++) {
+      for (let y = 0; y < height; y++) {
+        if (mask[y * width + x]) {
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxY < minY) continue;
+    const boxWidth = run.end - run.start;
+    const boxHeight = maxY - minY + 1;
+    const aspect = boxWidth / boxHeight;
+    if (
+      boxHeight < height * 0.18 ||
+      boxHeight > height * 0.98 ||
+      boxWidth < Math.max(2, height * 0.02) ||
+      aspect < 0.08 ||
+      aspect > 1.6
+    ) {
+      continue;
+    }
+    boxes.push({ x: run.start, y: minY, width: boxWidth, height: boxHeight });
+  }
+  boxes.sort((a, b) => a.x - b.x);
+  return boxes;
+};
+
+const buildSegmentedStrip = (
+  mask: Uint8Array,
+  workWidth: number,
+  boxes: CharacterBox[]
+): { image: RgbaImage; inkRatio: number } => {
+  const data = new Uint8ClampedArray(ROI_WIDTH * ROI_HEIGHT * 4);
+  for (let index = 0; index < ROI_WIDTH * ROI_HEIGHT; index++) {
+    const offset = index * 4;
+    data[offset] = 255;
+    data[offset + 1] = 255;
+    data[offset + 2] = 255;
+    data[offset + 3] = 255;
+  }
+  if (boxes.length === 0) return { image: { data, width: ROI_WIDTH, height: ROI_HEIGHT }, inkRatio: 0 };
+
+  const padding = 8;
+  const targetHeight = 80;
+  let widths = boxes.map((box) => Math.max(1, Math.round((box.width * targetHeight) / box.height)));
+  let totalWidth =
+    2 * padding + widths.reduce((sum, value) => sum + value, 0) + padding * (boxes.length - 1);
+  let charHeight = targetHeight;
+  if (totalWidth > ROI_WIDTH) {
+    const available = ROI_WIDTH - 2 * padding - padding * (boxes.length - 1);
+    const currentWidths = widths.reduce((sum, value) => sum + value, 0);
+    const factor = Math.max(0.1, available / Math.max(1, currentWidths));
+    charHeight = Math.max(16, Math.floor(targetHeight * factor));
+    widths = boxes.map((box) => Math.max(1, Math.round((box.width * charHeight) / box.height)));
+    totalWidth =
+      2 * padding + widths.reduce((sum, value) => sum + value, 0) + padding * (boxes.length - 1);
+    if (totalWidth > ROI_WIDTH) {
+      const squeeze = (ROI_WIDTH - 2 * padding - padding * (boxes.length - 1)) /
+        Math.max(1, widths.reduce((sum, value) => sum + value, 0));
+      charHeight = Math.max(12, Math.floor(charHeight * squeeze));
+      widths = boxes.map((box) => Math.max(1, Math.floor((box.width * charHeight) / box.height)));
+    }
+  }
+
+  const finalTotal =
+    2 * padding + widths.reduce((sum, value) => sum + value, 0) + padding * (boxes.length - 1);
+  let cursorX = Math.max(padding, Math.floor((ROI_WIDTH - finalTotal) / 2));
+  const top = Math.floor((ROI_HEIGHT - charHeight) / 2);
+  let inkPixels = 0;
+
+  for (let boxIndex = 0; boxIndex < boxes.length; boxIndex++) {
+    const box = boxes[boxIndex];
+    const targetWidth = widths[boxIndex];
+    for (let dy = 0; dy < charHeight; dy++) {
+      const sourceY = box.y + Math.min(box.height - 1, Math.floor(((dy + 0.5) * box.height) / charHeight));
+      for (let dx = 0; dx < targetWidth; dx++) {
+        const sourceX = box.x + Math.min(box.width - 1, Math.floor(((dx + 0.5) * box.width) / targetWidth));
+        if (mask[sourceY * workWidth + sourceX]) {
+          const px = cursorX + dx;
+          const py = top + dy;
+          if (px >= 0 && px < ROI_WIDTH && py >= 0 && py < ROI_HEIGHT) {
+            const offset = (py * ROI_WIDTH + px) * 4;
+            data[offset] = 0;
+            data[offset + 1] = 0;
+            data[offset + 2] = 0;
+            inkPixels++;
+          }
+        }
+      }
+    }
+    cursorX += targetWidth + padding;
+  }
+
+  return {
+    image: { data, width: ROI_WIDTH, height: ROI_HEIGHT },
+    inkRatio: inkPixels / (ROI_WIDTH * ROI_HEIGHT),
+  };
+};
+
 const passesGate = (metrics: GateMetrics, inkRatio: number): boolean =>
   metrics.stdDev >= GATE_THRESHOLDS.minStdDev &&
   metrics.dynamicRange >= GATE_THRESHOLDS.minDynamicRange &&
@@ -508,7 +897,8 @@ const grayToRgba = (gray: GrayImage): RgbaImage => {
 };
 
 /**
- * Pure preprocessing pipeline: grayscale -> gate metrics -> contrast/trim/resize -> Otsu.
+ * Pure preprocessing pipeline: grayscale -> gate -> contrast -> plate isolation ->
+ * adaptive threshold -> character projection strip (with safe fallback).
  * Returns null when the text gate rejects the frame.
  */
 export const preprocessRoiPixels = (image: RgbaImage): PreprocessResult | null => {
@@ -524,6 +914,40 @@ export const preprocessRoiPixels = (image: RgbaImage): PreprocessResult | null =
   }
 
   const normalized = normalizeContrast(gray);
+  const polarized = polarizeLightBackground(normalized);
+  const plateBounds = findPlateBounds(polarized);
+
+  if (plateBounds) {
+    const cropped = cropGray(polarized, plateBounds);
+    const workHeight = 160;
+    const workWidth = Math.min(1200, Math.max(160, Math.round((cropped.width * workHeight) / cropped.height)));
+    const work = resizeGray(cropped, workWidth, workHeight);
+    const rawMask = adaptiveInkMask(work);
+    const mask = clearMaskBorder(rawMask, work.width, work.height);
+    let boxes = segmentCharacters(mask, work.width, work.height);
+    if (boxes.length >= 4) {
+      const maxHeight = Math.max(...boxes.map((box) => box.height));
+      const significant = boxes.filter((box) => box.height >= maxHeight * 0.35);
+      if (significant.length >= 4) boxes = significant;
+      const strip = buildSegmentedStrip(mask, work.width, boxes);
+      if (passesGate(gate, strip.inkRatio)) {
+        return {
+          plateImage: strip.image,
+          metrics: {
+            gate,
+            inkRatio: strip.inkRatio,
+            otsuThreshold: otsuThreshold(work),
+            trimmed: true,
+            bounds: plateBounds,
+            plateBounds,
+            segmented: true,
+            charCount: boxes.length,
+          },
+        };
+      }
+    }
+  }
+
   const trimmed = trimUniformBorders(normalized);
   const resized = resizeGray(trimmed.image, ROI_WIDTH, ROI_HEIGHT);
   const threshold = otsuThreshold(resized);
@@ -538,8 +962,11 @@ export const preprocessRoiPixels = (image: RgbaImage): PreprocessResult | null =
       gate,
       inkRatio: binary.inkRatio,
       otsuThreshold: threshold,
-      trimmed: trimmed.trimmed,
+      trimmed: trimmed.trimmed || plateBounds !== null,
       bounds: trimmed.bounds,
+      plateBounds,
+      segmented: false,
+      charCount: 0,
     },
   };
 };

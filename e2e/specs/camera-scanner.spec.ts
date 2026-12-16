@@ -1,8 +1,35 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, Page } from '@playwright/test';
 import { AppPage } from '../pages/app.page';
 
 test.describe('Camera Scanner', () => {
   let appPage: AppPage;
+
+  const mockCamera = async (page: Page) => {
+    await page.addInitScript(() => {
+      const makeStream = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 520;
+        canvas.height = 112;
+        const context = canvas.getContext('2d');
+        context?.fillRect(0, 0, canvas.width, canvas.height);
+        return canvas.captureStream(30);
+      };
+      const mediaDevices = navigator.mediaDevices ?? {};
+      Object.defineProperty(mediaDevices, 'getUserMedia', {
+        configurable: true,
+        writable: true,
+        value: async () => makeStream(),
+      });
+      if (!navigator.mediaDevices) {
+        Object.defineProperty(navigator, 'mediaDevices', {
+          configurable: true,
+          value: mediaDevices,
+        });
+      }
+    });
+    await page.reload();
+    await page.locator('.Input-Scan').waitFor({ state: 'visible' });
+  };
 
   test.beforeEach(async ({ page }) => {
     appPage = new AppPage(page);
@@ -23,6 +50,7 @@ test.describe('Camera Scanner', () => {
       }
     });
     await page.route('**/libs/opencv.js', (route) => route.abort());
+    await mockCamera(page);
     await page.goto('/');
 
     await expect(page.locator('.Input-Scan')).toBeVisible();
@@ -41,6 +69,7 @@ test.describe('Camera Scanner', () => {
   });
 
   test('close button should dismiss the scanner', async ({ page }) => {
+    await mockCamera(page);
     const scanButton = page.locator('.Input-Scan');
     await scanButton.click();
 
@@ -101,6 +130,7 @@ test.describe('Camera Scanner', () => {
   test('after scanner closes with captured plate, LookupPanel should be populated', async ({ page }) => {
     // This test verifies the integration path via App state
     // We mock the scan result by programmatically setting scannedPlate via React
+    await mockCamera(page);
 
     // Open scanner
     const scanButton = page.locator('.Input-Scan');
@@ -117,6 +147,7 @@ test.describe('Camera Scanner', () => {
   });
 
   test('manual capture button should be disabled during loading', async ({ page }) => {
+    await mockCamera(page);
     const scanButton = page.locator('.Input-Scan');
     await scanButton.click();
 
