@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.11.0](https://github.com/basilred/lplates/compare/v2.10.2...v2.11.0) (2026-12-17)
+
+
+### Features
+
+* add benchmark harness and stage 0 OCR baseline ([a3a2479](https://github.com/basilred/lplates/commit/a3a247994e994dbd5a9fe0be4df0df1f6d37263f))
+* add plate isolation and character segmentation preprocessing ([fe030e2](https://github.com/basilred/lplates/commit/fe030e277499b16c81b56379de40765307e42cce))
+* integrate ranked country hypotheses with lookup ([6544c86](https://github.com/basilred/lplates/commit/6544c86ee27846f58f0058ef0be59c16c27a3f4b))
+* overhaul OCR with local mini-CNN and multi-country lookup ([f25c01e](https://github.com/basilred/lplates/commit/f25c01eb08b9bcd76062ae1c3ca921bebe1a3995))
+* replace OpenCV detection with fixed ROI TS preprocessing ([d47831a](https://github.com/basilred/lplates/commit/d47831a4f8b97b0dc9902304ebb32a08c0a4d55e))
+* replace Tesseract with local mini-CNN and format registry ([40fb472](https://github.com/basilred/lplates/commit/40fb472fe201e7c02a6ce3ea793e2b8b5dfd08de))
+
 ## [2.10.2](https://github.com/basilred/lplates/compare/v2.10.1...v2.10.2) (2026-07-27)
 
 
