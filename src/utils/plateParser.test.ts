@@ -73,13 +73,14 @@ describe('parsePlate', () => {
   });
 
   describe('Shared registry formats', () => {
-    it('parses legacy UA plate and exposes DE hypothesis without breaking generic', () => {
+    it('keeps retired DE plates generic without region parser hits', () => {
       const legacy = parsePlate('00093XM');
       expect(legacy.ua).toEqual(['XM']);
       expect(legacy.generic).toContain('00093XM');
-      const de = parsePlate('BAB123');
-      expect(de.de).toBeUndefined();
-      expect(de.generic).toContain('BAB123');
+      const retired = parsePlate('BAB123');
+      expect(retired.ru).toBeUndefined();
+      expect(retired.ua).toBeUndefined();
+      expect(retired.generic).toContain('BAB123');
     });
 
     it('orders country context hypotheses', () => {

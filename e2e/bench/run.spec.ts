@@ -39,6 +39,7 @@ interface PredictionLine {
   lastPreview: string;
   predictedCountry?: string;
   countryHypotheses?: string[];
+  glyphCount?: number;
 }
 
 interface BenchmarkOptions {
@@ -54,7 +55,7 @@ const DEFAULT_MANIFEST = path.join(
   '.cache',
   'lplates-bench',
   'corpus',
-  'v1',
+  'v2',
   'manifest.json'
 );
 
@@ -299,6 +300,7 @@ async function runOneFixture(
           timestamp: number;
           country?: string;
           hypotheses?: string[];
+          glyphCount?: number;
         }>;
         __benchStart?: number;
       };
@@ -323,6 +325,7 @@ async function runOneFixture(
           : events.length,
         predictedCountry: contextEvent?.country || '',
         countryHypotheses: contextEvent?.hypotheses || [],
+        glyphCount: contextEvent?.glyphCount,
       };
     },
     timeoutMs
@@ -347,6 +350,7 @@ async function runOneFixture(
     lastPreview: snapshot.lastPreview,
     predictedCountry: snapshot.predictedCountry || undefined,
     countryHypotheses: snapshot.countryHypotheses,
+    glyphCount: snapshot.glyphCount,
   };
 }
 

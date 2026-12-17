@@ -394,6 +394,26 @@ describe('roiPreprocessor stage 2 plate isolation and segmentation', () => {
     expect(processed?.plateImage.height).toBe(ROI_HEIGHT);
   });
 
+  it('splits a wide run that merges region digits with a lower country band', () => {
+    const width = 300;
+    const height = 100;
+    const mask = new Uint8Array(width * height);
+    for (let digit = 0; digit < 4; digit++) {
+      const start = 100 + digit * 30;
+      for (let y = 20; y < 70; y++) {
+        for (let x = start; x < start + 18; x++) mask[y * width + x] = 1;
+      }
+    }
+    // Lower logo/country band joins all columns into one wide run.
+    for (let y = 72; y < 86; y++) {
+      for (let x = 100; x < 220; x++) mask[y * width + x] = 1;
+    }
+    const boxes = segmentCharacters(mask, width, height);
+    expect(boxes.length).toBe(4);
+    expect(boxes.map((box) => box.x)).toEqual([100, 130, 160, 190]);
+    expect(boxes.every((box) => box.height >= 45)).toBe(true);
+  });
+
   it('falls back safely when no plate component can be isolated', () => {
     const stripes = makeRgba(200, 50, (x) => {
       const value = Math.floor(x / 10) % 2 === 0 ? 20 : 230;

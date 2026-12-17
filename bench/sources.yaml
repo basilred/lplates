@@ -45,14 +45,14 @@ datasets:
   - id: nomeroff-ocr-eu-2023-01-30
     role: ocr
     country: eu
-    allowedCountries: [de, cz]
+    allowedCountries: [cz]
     filename: autoriaNumberplateOcrEu-2023-01-30.zip
     url: https://nomeroff.net.ua/datasets/autoriaNumberplateOcrEu-2023-01-30.zip
     snapshot: "2023-01-30"
     expectedSize: 5461899109
     license: CC-BY-4.0
     attribution: "AUTO.RIA Numberplate OCR EU Dataset, ARS Online OU (Nomeroff-Net)"
-    aliases: [eu, europe, de, cz]
+    aliases: [eu, europe, cz]
   - id: nomeroff-detector-2018-11-20
     role: detector
     country: mixed

@@ -780,6 +780,33 @@ export const segmentCharacters = (
   }
 
   const boxes: CharacterBox[] = [];
+  const addBox = (x0: number, x1: number, topLimit: number) => {
+    let minY = height;
+    let maxY = -1;
+    for (let x = x0; x < x1; x++) {
+      for (let y = 0; y < topLimit; y++) {
+        if (mask[y * width + x]) {
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxY < minY) return;
+    const boxWidth = x1 - x0;
+    const boxHeight = maxY - minY + 1;
+    const aspect = boxWidth / Math.max(1, boxHeight);
+    if (
+      boxHeight < height * 0.18 ||
+      boxHeight > height * 0.98 ||
+      boxWidth < Math.max(2, height * 0.02) ||
+      aspect < 0.08 ||
+      aspect > 1.6
+    ) {
+      return;
+    }
+    boxes.push({ x: x0, y: minY, width: boxWidth, height: boxHeight });
+  };
+
   for (const run of runs) {
     let minY = height;
     let maxY = -1;
@@ -794,17 +821,56 @@ export const segmentCharacters = (
     if (maxY < minY) continue;
     const boxWidth = run.end - run.start;
     const boxHeight = maxY - minY + 1;
-    const aspect = boxWidth / boxHeight;
-    if (
-      boxHeight < height * 0.18 ||
-      boxHeight > height * 0.98 ||
-      boxWidth < Math.max(2, height * 0.02) ||
-      aspect < 0.08 ||
-      aspect > 1.6
-    ) {
-      continue;
+    const aspect = boxWidth / Math.max(1, boxHeight);
+    if (aspect > 1.0 && boxWidth > Math.max(8, height * 0.05)) {
+      const rowInk = new Array<number>(boxHeight).fill(0);
+      for (let y = minY; y <= maxY; y++) {
+        let ink = 0;
+        for (let x = run.start; x < run.end; x++) {
+          if (mask[y * width + x]) ink++;
+        }
+        rowInk[y - minY] = ink;
+      }
+      const gapThreshold = Math.max(1, Math.round(boxWidth * 0.02));
+      const searchStart = minY + Math.max(1, Math.round(boxHeight * 0.35));
+      const searchEnd = minY + Math.max(1, Math.round(boxHeight * 0.85));
+      let topLimit = -1;
+      for (let y = searchStart; y < Math.min(searchEnd, maxY); y++) {
+        if (rowInk[y - minY] <= gapThreshold) {
+          topLimit = y;
+          break;
+        }
+      }
+      if (topLimit < 0 && aspect > 1.6) {
+        topLimit = Math.min(height, minY + Math.max(1, Math.round(boxHeight * 0.78)));
+      }
+      if (topLimit > minY + 4) {
+        const subMinInk = Math.max(1, Math.round((topLimit - minY) * 0.04));
+        const subRuns: Array<{ start: number; end: number }> = [];
+        let subStart = -1;
+        for (let x = run.start; x <= run.end; x++) {
+          let ink = 0;
+          if (x < run.end) {
+            for (let y = minY; y < topLimit; y++) {
+              if (mask[y * width + x]) ink++;
+            }
+          }
+          const active = x < run.end && ink >= subMinInk;
+          if (active && subStart < 0) subStart = x;
+          else if (!active && subStart >= 0) {
+            subRuns.push({ start: subStart, end: x });
+            subStart = -1;
+          }
+        }
+        if (subRuns.length > 1) {
+          for (const subRun of subRuns) {
+            addBox(subRun.start, subRun.end, topLimit);
+          }
+          continue;
+        }
+      }
     }
-    boxes.push({ x: run.start, y: minY, width: boxWidth, height: boxHeight });
+    addBox(run.start, run.end, height);
   }
   boxes.sort((a, b) => a.x - b.x);
   return boxes;

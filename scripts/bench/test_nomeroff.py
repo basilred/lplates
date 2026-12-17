@@ -81,10 +81,11 @@ class NomeroffAdapterTest(unittest.TestCase):
             ann_dir.mkdir(parents=True)
             image = Image.new("RGB", (100, 24), color=(255, 255, 255))
             samples = {
-                "de": "BAB123",
                 "cz": "1A23456",
+                "de": "BAB123",
                 "other": "RLS03775",
             }
+            # DE must be excluded by allowedCountries: [cz].
             for name, label in samples.items():
                 image.save(img_dir / f"{name}.png")
                 (ann_dir / f"{name}.json").write_text(
@@ -94,12 +95,12 @@ class NomeroffAdapterTest(unittest.TestCase):
                 "id": "unit-eu",
                 "role": "ocr",
                 "country": "eu",
-                "allowedCountries": ["de", "cz"],
+                "allowedCountries": ["cz"],
             }
             records, stats = parse_ocr_records(dataset, root=root, quiet=True)
             by_expected = {record["expected"]: record["country"] for record in records}
-            self.assertEqual(by_expected, {"BAB123": "de", "1A23456": "cz"})
-            self.assertEqual(stats["invalidFormat"], 1)
+            self.assertEqual(by_expected, {"1A23456": "cz"})
+            self.assertEqual(stats["invalidFormat"], 2)
 
     def test_detector_via_annotations(self):
         with tempfile.TemporaryDirectory() as tmp:

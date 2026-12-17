@@ -24,10 +24,10 @@ def _manifest(sha: str = "a" * 64):
             "difficulty": "clean",
         },
         {
-            "id": "de-0001",
+            "id": "cz-0001",
             "family": "eu",
-            "country": "de",
-            "expected": "BAB123",
+            "country": "cz",
+            "expected": "1A23456",
             "negative": False,
             "difficulty": "hard",
         },
@@ -59,9 +59,9 @@ def _predictions(**overrides):
             "ms": 150.0,
             "frames": 3,
         },
-        "de-0001": {
-            "id": "de-0001",
-            "got": "BAB128",
+        "cz-0001": {
+            "id": "cz-0001",
+            "got": "1A23457",
             "stable": True,
             "ms": 250.0,
             "frames": 5,
@@ -89,25 +89,26 @@ class MetricsTest(unittest.TestCase):
         report = compute_report(_manifest(), _predictions(), label="full")
         aggregate = report["metrics"]["aggregate"]
         self.assertEqual(aggregate["exactMatch"], 0.5)
-        self.assertAlmostEqual(aggregate["cer"], 1 / 14, places=6)
+        self.assertAlmostEqual(aggregate["cer"], 1 / 15, places=6)
         self.assertEqual(aggregate["countryTop1"], 1.0)
         self.assertEqual(aggregate["falseStable"], 0.0)
         self.assertEqual(report["metrics"]["byCountry"]["ru"]["exactMatch"], 1.0)
-        self.assertAlmostEqual(report["metrics"]["byCountry"]["de"]["cer"], 1 / 6, places=6)
+        self.assertAlmostEqual(report["metrics"]["byCountry"]["cz"]["cer"], 1 / 7, places=6)
         self.assertEqual(report["metrics"]["byDifficulty"]["clean"]["exactMatch"], 1.0)
         self.assertEqual(aggregate["stablePrecision"], 0.5)
         self.assertEqual(aggregate["wrongStableCount"], 1)
+        self.assertEqual(aggregate["glyphCountMatchRate"], 0.0)
         self.assertEqual(report["metrics"]["latency"]["p50"], 200.0)
         self.assertEqual(report["metrics"]["framesToStable"]["p50"], 4.0)
         self.assertEqual(len(report["failures"]), 1)
-        self.assertEqual(report["failures"][0]["id"], "de-0001")
+        self.assertEqual(report["failures"][0]["id"], "cz-0001")
 
     def test_one_error_and_empty_result_are_failures(self):
         predictions = _predictions(
             **{
-                "de-0001": {
-                    "id": "de-0001",
-                    "got": "BAB128",
+                "cz-0001": {
+                    "id": "cz-0001",
+                    "got": "1A23457",
                     "stable": True,
                     "ms": 100,
                     "frames": 2,
@@ -123,9 +124,33 @@ class MetricsTest(unittest.TestCase):
         report = compute_report(_manifest(), predictions)
         failures = {item["id"]: item for item in report["failures"]}
         self.assertEqual(failures["ru-0001"]["category"], "empty-result")
-        self.assertEqual(failures["de-0001"]["category"], "exact-mismatch")
+        self.assertEqual(failures["cz-0001"]["category"], "exact-mismatch")
         categories = {item["category"] for item in report["failures"]}
         self.assertIn("exact-mismatch", categories)
+
+    def test_glyph_count_match_rate(self):
+        predictions = _predictions(
+            **{
+                "ru-0001": {
+                    "id": "ru-0001",
+                    "got": "A123BC77",
+                    "stable": True,
+                    "ms": 100,
+                    "frames": 2,
+                    "glyphCount": 8,
+                },
+                "cz-0001": {
+                    "id": "cz-0001",
+                    "got": "1A23456",
+                    "stable": True,
+                    "ms": 100,
+                    "frames": 2,
+                    "glyphCount": 7,
+                },
+            }
+        )
+        report = compute_report(_manifest(), predictions)
+        self.assertEqual(report["metrics"]["aggregate"]["glyphCountMatchRate"], 1.0)
 
     def test_country_metrics_prefer_prediction_hypotheses(self):
         predictions = _predictions(
@@ -214,9 +239,9 @@ class MetricsTest(unittest.TestCase):
             _manifest(),
             _predictions(
                 **{
-                    "de-0001": {
-                        "id": "de-0001",
-                        "got": "BAB123",
+                    "cz-0001": {
+                        "id": "cz-0001",
+                        "got": "1A23456",
                         "stable": True,
                         "ms": 100,
                         "frames": 2,

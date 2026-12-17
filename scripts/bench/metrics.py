@@ -35,8 +35,8 @@ from formats import get_registry
 from normalize import normalize_plate
 
 DEFAULT_THRESHOLDS_PATH = BENCH_DIR / "thresholds.yaml"
-DEFAULT_REPORT_DIR = BENCH_DIR / "results"
-COUNTRY_ORDER = ["ru", "ua", "de", "cz", "by", "negative"]
+DEFAULT_REPORT_DIR = BENCH_DIR / "results" / "v2"
+COUNTRY_ORDER = ["ru", "ua", "cz", "by", "negative"]
 
 
 def levenshtein(first: str, second: str) -> int:
@@ -119,6 +119,7 @@ def _metrics_for_group(
     frames: List[float] = []
     stable_positives = 0
     exact_stable = 0
+    glyph_matches = 0
     registry = get_registry()
 
     for entry in positives:
@@ -127,6 +128,9 @@ def _metrics_for_group(
         got = normalize_plate(str(prediction.get("got", "")))
         if got == expected:
             exact_hits += 1
+        glyph_count = prediction.get("glyphCount")
+        if glyph_count is not None and int(glyph_count) == len(expected):
+            glyph_matches += 1
         edit_total += levenshtein(got, expected)
         reference_chars += len(expected)
         predicted_hypotheses = prediction.get("countryHypotheses")
@@ -182,6 +186,7 @@ def _metrics_for_group(
         "wrongStableRate": round(
             (stable_positives - exact_stable) / positive_count, 6
         ) if positive_count else 0.0,
+        "glyphCountMatchRate": round(glyph_matches / positive_count, 6) if positive_count else 0.0,
         "latencyP50": round(percentile(latencies, 0.5), 3) if latencies else 0.0,
         "latencyP95": round(percentile(latencies, 0.95), 3) if latencies else 0.0,
     }
@@ -555,6 +560,14 @@ def compare_reports(old: Dict[str, Any], new: Dict[str, Any]) -> Tuple[str, bool
             lower_is_better=True,
         )
     )
+    lines.append(
+        _compare_row(
+            "Glyph count match rate",
+            old_agg.get("glyphCountMatchRate"),
+            new_agg.get("glyphCountMatchRate"),
+            _fmt_fraction,
+        )
+    )
     old_latency = old_metrics.get("latency", {})
     new_latency = new_metrics.get("latency", {})
     lines.append(
@@ -633,6 +646,7 @@ def evaluate_thresholds(
         "minCountryTop1": aggregate.get("countryTop1"),
         "minCountryTop3": aggregate.get("countryTop3"),
         "minStablePrecision": aggregate.get("stablePrecision"),
+        "minGlyphCountMatchRate": aggregate.get("glyphCountMatchRate"),
     }
     for key, actual in minimum_map.items():
         if key in rules and rules[key] is not None and actual is not None:
@@ -791,7 +805,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--manifest",
         type=Path,
         default=None,
-        help="Path to corpus manifest.json (default: cache corpus/v1)",
+        help="Path to corpus manifest.json (default: cache corpus/v2)",
     )
     parser.add_argument("--label", default="run", help="Run label (e.g. baseline)")
     parser.add_argument("--stage", type=int, default=0, help="Refactoring stage number")
@@ -810,7 +824,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--report-dir",
         type=Path,
         default=DEFAULT_REPORT_DIR,
-        help="Directory for BASELINE.json/HISTORY.md/runs (default: bench/results)",
+        help="Directory for BASELINE.json/HISTORY.md/runs (default: bench/results/v2)",
     )
     parser.add_argument(
         "--no-save",

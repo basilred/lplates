@@ -1,0 +1,491 @@
+{
+  "allEligibleCount": 41,
+  "currentThresholds": {
+    "accepted": 4464,
+    "minAvgConfidence": 0.5,
+    "minCharConfidence": 0.3,
+    "minMargin": 0.1,
+    "precision": 0.9552,
+    "recall": 0.714
+  },
+  "curve": [
+    {
+      "accepted": 4751,
+      "correctAccepted": 4347,
+      "minAvgConfidence": 0.5,
+      "minCharConfidence": 0.2,
+      "minMargin": 0.1,
+      "precision": 0.915,
+      "recall": 0.7599
+    },
+    {
+      "accepted": 4749,
+      "correctAccepted": 4346,
+      "minAvgConfidence": 0.5,
+      "minCharConfidence": 0.2,
+      "minMargin": 0.4,
+      "precision": 0.9151,
+      "recall": 0.7596
+    },
+    {
+      "accepted": 4730,
+      "correctAccepted": 4341,
+      "minAvgConfidence": 0.5,
+      "minCharConfidence": 0.2,
+      "minMargin": 0.5,
+      "precision": 0.9178,
+      "recall": 0.7566
+    },
+    {
+      "accepted": 4728,
+      "correctAccepted": 4341,
+      "minAvgConfidence": 0.6,
+      "minCharConfidence": 0.2,
+      "minMargin": 0.1,
+      "precision": 0.9181,
+      "recall": 0.7562
+    },
+    {
+      "accepted": 4726,
+      "correctAccepted": 4340,
+      "minAvgConfidence": 0.6,
+      "minCharConfidence": 0.2,
+      "minMargin": 0.5,
+      "precision": 0.9183,
+      "recall": 0.7559
+    },
+    {
+      "accepted": 4671,
+      "correctAccepted": 4327,
+      "minAvgConfidence": 0.5,
+      "minCharConfidence": 0.2,
+      "minMargin": 0.6,
+      "precision": 0.9264,
+      "recall": 0.7471
+    },
+    {
+      "accepted": 4633,
+      "correctAccepted": 4311,
+      "minAvgConfidence": 0.7,
+      "minCharConfidence": 0.2,
+      "minMargin": 0.1,
+      "precision": 0.9305,
+      "recall": 0.741
+    },
+    {
+      "accepted": 4535,
+      "correctAccepted": 4266,
+      "minAvgConfidence": 0.5,
+      "minCharConfidence": 0.2,
+      "minMargin": 0.7,
+      "precision": 0.9407,
+      "recall": 0.7254
+    },
+    {
+      "accepted": 4527,
+      "correctAccepted": 4259,
+      "minAvgConfidence": 0.75,
+      "minCharConfidence": 0.2,
+      "minMargin": 0.1,
+      "precision": 0.9408,
+      "recall": 0.7241
+    },
+    {
+      "accepted": 4519,
+      "correctAccepted": 4257,
+      "minAvgConfidence": 0.75,
+      "minCharConfidence": 0.2,
+      "minMargin": 0.7,
+      "precision": 0.942,
+      "recall": 0.7228
+    },
+    {
+      "accepted": 4464,
+      "correctAccepted": 4264,
+      "minAvgConfidence": 0.5,
+      "minCharConfidence": 0.3,
+      "minMargin": 0.1,
+      "precision": 0.9552,
+      "recall": 0.714
+    },
+    {
+      "accepted": 4462,
+      "correctAccepted": 4263,
+      "minAvgConfidence": 0.6,
+      "minCharConfidence": 0.3,
+      "minMargin": 0.1,
+      "precision": 0.9554,
+      "recall": 0.7137
+    },
+    {
+      "accepted": 4461,
+      "correctAccepted": 4262,
+      "minAvgConfidence": 0.5,
+      "minCharConfidence": 0.3,
+      "minMargin": 0.5,
+      "precision": 0.9554,
+      "recall": 0.7135
+    },
+    {
+      "accepted": 4450,
+      "correctAccepted": 4257,
+      "minAvgConfidence": 0.5,
+      "minCharConfidence": 0.3,
+      "minMargin": 0.6,
+      "precision": 0.9566,
+      "recall": 0.7118
+    },
+    {
+      "accepted": 4434,
+      "correctAccepted": 4249,
+      "minAvgConfidence": 0.7,
+      "minCharConfidence": 0.3,
+      "minMargin": 0.1,
+      "precision": 0.9583,
+      "recall": 0.7092
+    },
+    {
+      "accepted": 4402,
+      "correctAccepted": 4193,
+      "minAvgConfidence": 0.8,
+      "minCharConfidence": 0.2,
+      "minMargin": 0.1,
+      "precision": 0.9525,
+      "recall": 0.7041
+    },
+    {
+      "accepted": 4391,
+      "correctAccepted": 4217,
+      "minAvgConfidence": 0.5,
+      "minCharConfidence": 0.3,
+      "minMargin": 0.7,
+      "precision": 0.9604,
+      "recall": 0.7023
+    },
+    {
+      "accepted": 4383,
+      "correctAccepted": 4210,
+      "minAvgConfidence": 0.75,
+      "minCharConfidence": 0.3,
+      "minMargin": 0.1,
+      "precision": 0.9605,
+      "recall": 0.7011
+    },
+    {
+      "accepted": 4380,
+      "correctAccepted": 4209,
+      "minAvgConfidence": 0.75,
+      "minCharConfidence": 0.3,
+      "minMargin": 0.7,
+      "precision": 0.961,
+      "recall": 0.7006
+    },
+    {
+      "accepted": 4318,
+      "correctAccepted": 4175,
+      "minAvgConfidence": 0.5,
+      "minCharConfidence": 0.4,
+      "minMargin": 0.1,
+      "precision": 0.9669,
+      "recall": 0.6907
+    },
+    {
+      "accepted": 4317,
+      "correctAccepted": 4174,
+      "minAvgConfidence": 0.5,
+      "minCharConfidence": 0.4,
+      "minMargin": 0.5,
+      "precision": 0.9669,
+      "recall": 0.6905
+    },
+    {
+      "accepted": 4313,
+      "correctAccepted": 4172,
+      "minAvgConfidence": 0.5,
+      "minCharConfidence": 0.4,
+      "minMargin": 0.6,
+      "precision": 0.9673,
+      "recall": 0.6899
+    },
+    {
+      "accepted": 4310,
+      "correctAccepted": 4170,
+      "minAvgConfidence": 0.7,
+      "minCharConfidence": 0.4,
+      "minMargin": 0.1,
+      "precision": 0.9675,
+      "recall": 0.6894
+    },
+    {
+      "accepted": 4302,
+      "correctAccepted": 4153,
+      "minAvgConfidence": 0.8,
+      "minCharConfidence": 0.3,
+      "minMargin": 0.1,
+      "precision": 0.9654,
+      "recall": 0.6881
+    },
+    {
+      "accepted": 4288,
+      "correctAccepted": 4153,
+      "minAvgConfidence": 0.5,
+      "minCharConfidence": 0.4,
+      "minMargin": 0.7,
+      "precision": 0.9685,
+      "recall": 0.6859
+    },
+    {
+      "accepted": 4286,
+      "correctAccepted": 4150,
+      "minAvgConfidence": 0.75,
+      "minCharConfidence": 0.4,
+      "minMargin": 0.1,
+      "precision": 0.9683,
+      "recall": 0.6855
+    },
+    {
+      "accepted": 4283,
+      "correctAccepted": 4149,
+      "minAvgConfidence": 0.75,
+      "minCharConfidence": 0.4,
+      "minMargin": 0.7,
+      "precision": 0.9687,
+      "recall": 0.6851
+    },
+    {
+      "accepted": 4235,
+      "correctAccepted": 4110,
+      "minAvgConfidence": 0.8,
+      "minCharConfidence": 0.4,
+      "minMargin": 0.1,
+      "precision": 0.9705,
+      "recall": 0.6774
+    },
+    {
+      "accepted": 4174,
+      "correctAccepted": 4059,
+      "minAvgConfidence": 0.5,
+      "minCharConfidence": 0.5,
+      "minMargin": 0.1,
+      "precision": 0.9724,
+      "recall": 0.6676
+    },
+    {
+      "accepted": 4173,
+      "correctAccepted": 4059,
+      "minAvgConfidence": 0.7,
+      "minCharConfidence": 0.5,
+      "minMargin": 0.1,
+      "precision": 0.9727,
+      "recall": 0.6675
+    },
+    {
+      "accepted": 4171,
+      "correctAccepted": 4057,
+      "minAvgConfidence": 0.5,
+      "minCharConfidence": 0.5,
+      "minMargin": 0.7,
+      "precision": 0.9727,
+      "recall": 0.6671
+    },
+    {
+      "accepted": 4168,
+      "correctAccepted": 4055,
+      "minAvgConfidence": 0.75,
+      "minCharConfidence": 0.5,
+      "minMargin": 0.1,
+      "precision": 0.9729,
+      "recall": 0.6667
+    },
+    {
+      "accepted": 4162,
+      "correctAccepted": 4026,
+      "minAvgConfidence": 0.85,
+      "minCharConfidence": 0.2,
+      "minMargin": 0.1,
+      "precision": 0.9673,
+      "recall": 0.6657
+    },
+    {
+      "accepted": 4142,
+      "correctAccepted": 4032,
+      "minAvgConfidence": 0.8,
+      "minCharConfidence": 0.5,
+      "minMargin": 0.1,
+      "precision": 0.9734,
+      "recall": 0.6625
+    },
+    {
+      "accepted": 4119,
+      "correctAccepted": 4007,
+      "minAvgConfidence": 0.85,
+      "minCharConfidence": 0.3,
+      "minMargin": 0.1,
+      "precision": 0.9728,
+      "recall": 0.6588
+    },
+    {
+      "accepted": 4085,
+      "correctAccepted": 3982,
+      "minAvgConfidence": 0.85,
+      "minCharConfidence": 0.4,
+      "minMargin": 0.1,
+      "precision": 0.9748,
+      "recall": 0.6534
+    },
+    {
+      "accepted": 4039,
+      "correctAccepted": 3945,
+      "minAvgConfidence": 0.85,
+      "minCharConfidence": 0.5,
+      "minMargin": 0.1,
+      "precision": 0.9767,
+      "recall": 0.646
+    },
+    {
+      "accepted": 3988,
+      "correctAccepted": 3895,
+      "minAvgConfidence": 0.5,
+      "minCharConfidence": 0.6,
+      "minMargin": 0.1,
+      "precision": 0.9767,
+      "recall": 0.6379
+    },
+    {
+      "accepted": 3986,
+      "correctAccepted": 3893,
+      "minAvgConfidence": 0.75,
+      "minCharConfidence": 0.6,
+      "minMargin": 0.1,
+      "precision": 0.9767,
+      "recall": 0.6376
+    },
+    {
+      "accepted": 3977,
+      "correctAccepted": 3885,
+      "minAvgConfidence": 0.8,
+      "minCharConfidence": 0.6,
+      "minMargin": 0.1,
+      "precision": 0.9769,
+      "recall": 0.6361
+    },
+    {
+      "accepted": 3924,
+      "correctAccepted": 3839,
+      "minAvgConfidence": 0.85,
+      "minCharConfidence": 0.6,
+      "minMargin": 0.1,
+      "precision": 0.9783,
+      "recall": 0.6276
+    },
+    {
+      "accepted": 3693,
+      "correctAccepted": 3619,
+      "minAvgConfidence": 0.5,
+      "minCharConfidence": 0.7,
+      "minMargin": 0.1,
+      "precision": 0.98,
+      "recall": 0.5907
+    },
+    {
+      "accepted": 3684,
+      "correctAccepted": 3614,
+      "minAvgConfidence": 0.85,
+      "minCharConfidence": 0.7,
+      "minMargin": 0.1,
+      "precision": 0.981,
+      "recall": 0.5893
+    },
+    {
+      "accepted": 3599,
+      "correctAccepted": 3539,
+      "minAvgConfidence": 0.9,
+      "minCharConfidence": 0.2,
+      "minMargin": 0.1,
+      "precision": 0.9833,
+      "recall": 0.5757
+    },
+    {
+      "accepted": 3597,
+      "correctAccepted": 3538,
+      "minAvgConfidence": 0.9,
+      "minCharConfidence": 0.5,
+      "minMargin": 0.1,
+      "precision": 0.9836,
+      "recall": 0.5753
+    },
+    {
+      "accepted": 3579,
+      "correctAccepted": 3521,
+      "minAvgConfidence": 0.9,
+      "minCharConfidence": 0.6,
+      "minMargin": 0.1,
+      "precision": 0.9838,
+      "recall": 0.5725
+    },
+    {
+      "accepted": 3486,
+      "correctAccepted": 3432,
+      "minAvgConfidence": 0.9,
+      "minCharConfidence": 0.7,
+      "minMargin": 0.1,
+      "precision": 0.9845,
+      "recall": 0.5576
+    },
+    {
+      "accepted": 3133,
+      "correctAccepted": 3089,
+      "minAvgConfidence": 0.5,
+      "minCharConfidence": 0.8,
+      "minMargin": 0.1,
+      "precision": 0.986,
+      "recall": 0.5011
+    },
+    {
+      "accepted": 3105,
+      "correctAccepted": 3063,
+      "minAvgConfidence": 0.9,
+      "minCharConfidence": 0.8,
+      "minMargin": 0.1,
+      "precision": 0.9865,
+      "recall": 0.4966
+    },
+    {
+      "accepted": 2210,
+      "correctAccepted": 2188,
+      "minAvgConfidence": 0.94,
+      "minCharConfidence": 0.2,
+      "minMargin": 0.1,
+      "precision": 0.99,
+      "recall": 0.3535
+    },
+    {
+      "accepted": 2190,
+      "correctAccepted": 2168,
+      "minAvgConfidence": 0.94,
+      "minCharConfidence": 0.8,
+      "minMargin": 0.1,
+      "precision": 0.99,
+      "recall": 0.3503
+    }
+  ],
+  "decoderExactPlates": 4442,
+  "decoderExactRate": 0.7105,
+  "formatValidPlates": 5955,
+  "model": "/Users/basilred/sandbox/lplates/src/models/charMiniCnnModel.ts",
+  "selectedThresholds": {
+    "accepted": 4464,
+    "correctAccepted": 4264,
+    "minAvgConfidence": 0.5,
+    "minCharConfidence": 0.3,
+    "minMargin": 0.1,
+    "precision": 0.9552,
+    "recall": 0.714
+  },
+  "split": "validation",
+  "targetPrecision": 0.95,
+  "temperature": 0.9,
+  "valGlyphs": 50658,
+  "valPercent": 15,
+  "valPlates": 6252
+}
