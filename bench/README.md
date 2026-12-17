@@ -45,6 +45,16 @@ python3 -m venv .venv-bench
 .venv-bench/bin/python -m unittest discover -s scripts/bench -t scripts/bench -v
 ```
 
+## Индикация прогресса
+
+Долгие операции (`ingest.py`: скачивание/хэширование/распаковка,
+`build_corpus.py`: парсинг аннотаций, извлечение признаков, рендер и негативы)
+показывают прогресс с количеством, процентом, скоростью и ETA. В терминале это
+анимированный `tqdm`-бар; в IDE/CI и при перенаправлении stderr — периодические
+строки. Флаг `--quiet` отключает прогресс и сводки. У Playwright-раннера
+длинного прогона есть строки `[bench] N/300 (...)` каждые
+`BENCH_PROGRESS_EVERY` фикстур (по умолчанию 10).
+
 ## Скачивание источников
 
 ```bash
@@ -111,7 +121,7 @@ npx playwright test -c playwright.bench.config.ts --grep benchmark
 событие отключено). Результаты пишутся в
 `bench/results/raw/predictions.jsonl` (+ `.meta.json`). Переменные окружения:
 `BENCH_MANIFEST`, `BENCH_OUT`, `BENCH_LIMIT`, `BENCH_POSITIVE_TIMEOUT_MS`,
-`BENCH_NEGATIVE_TIMEOUT_MS`.
+`BENCH_NEGATIVE_TIMEOUT_MS`, `BENCH_PROGRESS_EVERY`.
 
 Ограничение black-box подхода: раннер измеряет время от клика до первого
 стабильного результата и число обработанных кадров, но не даёт по-стадийную
@@ -125,6 +135,46 @@ latency (детекция/варп/распознавание). Это буде�
 полный `BENCH_POSITIVE_TIMEOUT_MS`. Это ускоряет baseline, не меняя смысл
 метрик качества (latency/frames-to-stable считаются только по стабильным
 результатам).
+
+## Пайплайны этапов 1–4
+
+- **Этап 1 (`ts-fixed-roi+tesseract`)**: fixed ROI 520:112, TS-препроцессинг
+  вместо OpenCV.js, text gate, Tesseract.
+- **Этап 2 (`ts-segmented+tesseract`)**: выделение плашки, адаптивная
+  бинаризация, проекционная сегментация в полосу 520:112, Tesseract.
+- **Этап 3 (`ts-mini-cnn`)**: исправленная сегментация в глифы `32×32`,
+  локальная mini-CNN на 36 классов `A–Z/0–9` без Tesseract/CDN, TS-реестр
+  форматов RU/UA/BY/DE/CZ и confidence/format guard для stable capture.
+  Модель обучается dev-only скриптами `scripts/ocr/export_charset.py` и
+  `scripts/ocr/train_mini_cnn.py` (прогресс по стадиям/эпохам) на train-пуле
+  этапа 0; веса лежат в `src/models/charMiniCnnModel.ts`.
+- **Этап 4 (`ts-mini-cnn-country`)**: ранжированные country-гипотезы
+  прокидываются из OCR через `CameraScanner`/`App` в `LookupPanel`, парсер
+  использует единый TS-реестр форматов, а benchmark пишет
+  `predictedCountry`/`countryHypotheses` и считает country top-1/top-3 по ним
+  (с fallback на реестр).
+
+```bash
+# Smoke после изменения пайплайна
+npx playwright test -c playwright.bench.config.ts --grep smoke
+
+# Полный прогон и отчёт этапа 4
+npx playwright test -c playwright.bench.config.ts --grep "benchmark:"
+.venv-bench/bin/python scripts/bench/metrics.py \
+  --predictions bench/results/raw/predictions.jsonl \
+  --label stage-4 --stage 4 --pipeline-id ts-mini-cnn-country
+
+# Сравнение с baseline
+NEW=$(ls -t bench/results/runs/*__stage-4__*.json | head -1)
+.venv-bench/bin/python scripts/bench/metrics.py \
+  --compare bench/results/BASELINE.json --with "$NEW"
+```
+
+Отчёты этапов 1–2 сохранены в `HISTORY.md` (`ts-fixed-roi+tesseract` и
+`ts-segmented+tesseract`). Этап 4 (UI/межстрановой слой) остаётся следующим
+нереализованным этапом; этап 5 выполнен досрочно. Для этапа 3 дополнительно считаются
+`stablePrecision`, `wrongStableCount` и `wrongStableRate`; пороги
+`minStablePrecision`/`maxWrongStableRate` заданы в `bench/thresholds.yaml`.
 
 ## Метрики и отчёты
 
@@ -164,7 +214,7 @@ false-stable на негативах, latency p50/p95 и frames-to-stable p50/p9
   whitelist символов в `src/hooks/useOCR.ts` заточены под RU-формат, поэтому
   baseline по UA/DE/CZ/BY ожидаемо пустой и не считается регрессией. Осмысленная
   проверка этапа 0 и сравнение «до/после» — по RU-срезу; остальные страны уже
-  лежат в корпусе и станут основным сигналом этапов 2–3.
+  лежат в корпусе и станут основным сигналом этапов 4–5.
 - Field-test фотографии с телефона **не входят** в корпус: на текущий момент
   доступны только российские номера, а корпус должен покрывать разные страны.
   Их добавление запланировано на более поздний этап (только eval, никогда train).
@@ -176,17 +226,22 @@ false-stable на негативах, latency p50/p95 и frames-to-stable p50/p9
 
 ## Дорожная карта OCR-рефакторинга
 
-- **Этап 0 (этот change):** корпус, Playwright-раннер, метрики, baseline.
+- **Этап 0 (реализован):** корпус, Playwright-раннер, метрики, baseline.
   Поведение приложения и зависимости не меняются.
-- **Этап 1:** собственный TS-препроцессинг и фиксированный ROI (рамка
-  520:112) вместо `opencv.js`; лёгкий gate «есть ли текст», без полнокадровой
-  детекции.
-- **Этап 2:** mini-CNN вместо Tesseract для символов A–Z/0–9 + реестр форматов
-  RU/UA/BY/DE/CZ в TS; отказ от загрузки Tesseract с CDN.
-- **Этап 3:** страно-независимое распознавание в два слоя (символы + ранжиренные
-  гипотезы стран + консенсус кадров), интеграция с `LookupPanel`.
-- **Этап 4:** удаление OpenCV/Tesseract и мёртвых моделей из сборки, оптимизация
-  веса PWA/офлайна, финальная проверка по тому же стенду и порогам.
+- **Этап 1 (реализован):** собственный TS-препроцессинг и фиксированный ROI
+  (рамка 520:112) вместо `opencv.js`; лёгкий gate «есть ли текст», без
+  полнокадровой детекции; отчёт `stage-1` в `HISTORY.md`.
+- **Этап 2 (реализован, бывший 1.5):** выделение плашки, адаптивная бинаризация,
+  проекционная сегментация символов и полоса 520:112; отчёт `stage-2` в
+  `HISTORY.md`; распознавание всё ещё Tesseract + RU-only.
+- **Этап 3 (реализован, бывший 2):** локальная mini-CNN вместо Tesseract для
+  символов A–Z/0–9, TS-реестр форматов RU/UA/BY/DE/CZ, offline-инференс без
+  CDN, confidence/format guard; отчёт `stage-3` в `HISTORY.md`.
+- **Этап 4 (бывший 3):** страно-независимое распознавание в два слоя (символы +
+  ранжированные гипотезы стран + консенсус кадров), интеграция с `LookupPanel`.
+- **Этап 5 (реализован досрочно после этапа 3; бывший 4):** удаление мёртвых моделей
+  `public/models/char_classifier` и `scripts/download-libs.js`; `dist` уменьшен с
+  ~5.6 МБ до ~0.8 МБ, сборка больше не скачивает ассеты; финальная проверка пройдена.
 
 Каждый этап подтверждается новым прогоном `metrics.py` и сравнением с
 `BASELINE.json`; изменение корпуса требует нового baseline и явной пометки

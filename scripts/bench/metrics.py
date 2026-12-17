@@ -117,6 +117,8 @@ def _metrics_for_group(
     top3_hits = 0
     latencies: List[float] = []
     frames: List[float] = []
+    stable_positives = 0
+    exact_stable = 0
     registry = get_registry()
 
     for entry in positives:
@@ -127,13 +129,23 @@ def _metrics_for_group(
             exact_hits += 1
         edit_total += levenshtein(got, expected)
         reference_chars += len(expected)
-        hypotheses = [item["country"] for item in registry.hypotheses(got)]
+        predicted_hypotheses = prediction.get("countryHypotheses")
+        if isinstance(predicted_hypotheses, list) and predicted_hypotheses:
+            hypotheses = [str(country) for country in predicted_hypotheses]
+        elif prediction.get("predictedCountry"):
+            hypotheses = [str(prediction.get("predictedCountry"))]
+        else:
+            hypotheses = [item["country"] for item in registry.hypotheses(got)]
         expected_country = entry.get("country")
         if hypotheses:
             if hypotheses[0] == expected_country:
                 top1_hits += 1
             if expected_country in hypotheses[:3]:
                 top3_hits += 1
+        if prediction.get("stable"):
+            stable_positives += 1
+            if got == expected:
+                exact_stable += 1
         if prediction.get("stable") and prediction.get("ms") is not None:
             try:
                 latencies.append(float(prediction["ms"]))
@@ -163,6 +175,13 @@ def _metrics_for_group(
         "countryTop3": round(top3_hits / positive_count, 6) if positive_count else 0.0,
         "falseStable": round(false_stable / negative_count, 6) if negative_count else 0.0,
         "falseStableCount": false_stable,
+        "stableCount": stable_positives,
+        "exactStableCount": exact_stable,
+        "stablePrecision": round(exact_stable / stable_positives, 6) if stable_positives else 0.0,
+        "wrongStableCount": stable_positives - exact_stable,
+        "wrongStableRate": round(
+            (stable_positives - exact_stable) / positive_count, 6
+        ) if positive_count else 0.0,
         "latencyP50": round(percentile(latencies, 0.5), 3) if latencies else 0.0,
         "latencyP95": round(percentile(latencies, 0.95), 3) if latencies else 0.0,
     }
@@ -206,7 +225,13 @@ def _failures(
             continue
         expected = normalize_plate(entry.get("expected", ""))
         exact = got == expected
-        hypotheses = [item["country"] for item in registry.hypotheses(got)]
+        predicted_hypotheses = prediction.get("countryHypotheses")
+        if isinstance(predicted_hypotheses, list) and predicted_hypotheses:
+            hypotheses = [str(country) for country in predicted_hypotheses]
+        elif prediction.get("predictedCountry"):
+            hypotheses = [str(prediction.get("predictedCountry"))]
+        else:
+            hypotheses = [item["country"] for item in registry.hypotheses(got)]
         country_ok = bool(hypotheses and hypotheses[0] == entry.get("country"))
         if exact and country_ok:
             continue
@@ -229,6 +254,8 @@ def _failures(
                 "category": category,
                 "stable": bool(prediction.get("stable")),
                 "timeout": bool(prediction.get("timedOut")),
+                "predictedCountry": prediction.get("predictedCountry"),
+                "countryHypotheses": prediction.get("countryHypotheses") or [],
                 "cer": round(
                     levenshtein(got, expected) / max(1, len(expected)), 6
                 ),
@@ -392,6 +419,12 @@ def _fmt_ms(value: Optional[float]) -> str:
     return f"{float(value):.0f} ms"
 
 
+def _fmt_count(value: Optional[float]) -> str:
+    if value is None:
+        return "n/a"
+    return f"{int(round(float(value)))}"
+
+
 def _fmt_frames(value: Optional[float]) -> str:
     if value is None:
         return "n/a"
@@ -416,12 +449,15 @@ def _compare_row(
         kind = delta_kind or (
             "fraction" if formatter is _fmt_fraction
             else "frames" if formatter is _fmt_frames
+            else "count" if formatter is _fmt_count
             else "ms"
         )
         if kind == "fraction":
             delta = f"{delta_value * 100.0:+.1f} п.п."
         elif kind == "frames":
             delta = f"{delta_value:+.1f} кадр."
+        elif kind == "count":
+            delta = f"{delta_value:+.0f}"
         else:
             delta = f"{delta_value:+.0f} ms"
     marker = ""
@@ -502,6 +538,23 @@ def compare_reports(old: Dict[str, Any], new: Dict[str, Any]) -> Tuple[str, bool
             lower_is_better=True,
         )
     )
+    lines.append(
+        _compare_row(
+            "Stable precision",
+            old_agg.get("stablePrecision"),
+            new_agg.get("stablePrecision"),
+            _fmt_fraction,
+        )
+    )
+    lines.append(
+        _compare_row(
+            "Wrong-stable positives (lower is better)",
+            old_agg.get("wrongStableCount"),
+            new_agg.get("wrongStableCount"),
+            _fmt_count,
+            lower_is_better=True,
+        )
+    )
     old_latency = old_metrics.get("latency", {})
     new_latency = new_metrics.get("latency", {})
     lines.append(
@@ -545,12 +598,21 @@ def compare_reports(old: Dict[str, Any], new: Dict[str, Any]) -> Tuple[str, bool
     iana = "valid"
     if not valid:
         iana = "INVALID (manifestSha256 differs — corpus changed)"
+    old_samples = int(old_latency.get("samples") or 0)
+    new_samples = int(new_latency.get("samples") or 0)
+    notes: List[str] = []
+    if old_samples and new_samples and max(old_samples, new_samples) > 2 * min(old_samples, new_samples):
+        notes.append(
+            f"WARNING: latency sample sizes differ (OLD {old_samples}, NEW {new_samples}); "
+            "latency comparison is not apples-to-apples."
+        )
     lines.extend(
         [
             "",
             f"Comparison {iana}.",
             f"OLD manifestSha256: {old_sha}",
             f"NEW manifestSha256: {new_sha}",
+            *notes,
         ]
     )
     return "\n".join(lines), valid
@@ -570,6 +632,7 @@ def evaluate_thresholds(
         "minExactMatch": aggregate.get("exactMatch"),
         "minCountryTop1": aggregate.get("countryTop1"),
         "minCountryTop3": aggregate.get("countryTop3"),
+        "minStablePrecision": aggregate.get("stablePrecision"),
     }
     for key, actual in minimum_map.items():
         if key in rules and rules[key] is not None and actual is not None:
@@ -581,6 +644,7 @@ def evaluate_thresholds(
     maximum_map = {
         "maxCer": aggregate.get("cer"),
         "maxFalseStable": aggregate.get("falseStable"),
+        "maxWrongStableRate": aggregate.get("wrongStableRate"),
         "maxLatencyP95Ms": latency.get("p95"),
         "maxFramesToStableP95": frames.get("p95"),
     }

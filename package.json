@@ -4,10 +4,9 @@
   "version": "2.10.2",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/download-libs.js && vite",
-    "dev:https": "node scripts/download-libs.js && vite --host",
-    "build": "node scripts/download-libs.js && tsc && vite build",
-    "postinstall": "node scripts/download-libs.js",
+    "dev": "vite",
+    "dev:https": "vite --host",
+    "build": "tsc && vite build",
     "preview": "vite preview",
     "deploy": "gh-pages -d dist",
     "test": "vitest run",
@@ -22,7 +21,6 @@
     "d3-geo": "^3.1.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "tesseract.js": "^7.0.0",
     "topojson-client": "^3.1.0"
   },
   "devDependencies": {

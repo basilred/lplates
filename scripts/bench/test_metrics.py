@@ -95,6 +95,8 @@ class MetricsTest(unittest.TestCase):
         self.assertEqual(report["metrics"]["byCountry"]["ru"]["exactMatch"], 1.0)
         self.assertAlmostEqual(report["metrics"]["byCountry"]["de"]["cer"], 1 / 6, places=6)
         self.assertEqual(report["metrics"]["byDifficulty"]["clean"]["exactMatch"], 1.0)
+        self.assertEqual(aggregate["stablePrecision"], 0.5)
+        self.assertEqual(aggregate["wrongStableCount"], 1)
         self.assertEqual(report["metrics"]["latency"]["p50"], 200.0)
         self.assertEqual(report["metrics"]["framesToStable"]["p50"], 4.0)
         self.assertEqual(len(report["failures"]), 1)
@@ -124,6 +126,24 @@ class MetricsTest(unittest.TestCase):
         self.assertEqual(failures["de-0001"]["category"], "exact-mismatch")
         categories = {item["category"] for item in report["failures"]}
         self.assertIn("exact-mismatch", categories)
+
+    def test_country_metrics_prefer_prediction_hypotheses(self):
+        predictions = _predictions(
+            **{
+                "ru-0001": {
+                    "id": "ru-0001",
+                    "got": "A123BC77",
+                    "stable": True,
+                    "ms": 100,
+                    "frames": 2,
+                    "predictedCountry": "ua",
+                    "countryHypotheses": ["ua", "ru"],
+                }
+            }
+        )
+        report = compute_report(_manifest(), predictions)
+        self.assertEqual(report["metrics"]["aggregate"]["countryTop1"], 0.5)
+        self.assertEqual(report["metrics"]["aggregate"]["countryTop3"], 1.0)
 
     def test_false_stable_on_negative(self):
         predictions = _predictions(
@@ -217,14 +237,16 @@ class MetricsTest(unittest.TestCase):
         rules = {
             "thresholds": {
                 "minExactMatch": 0.8,
+                "minStablePrecision": 0.9,
                 "maxCer": 0.05,
                 "maxLatencyP95Ms": 200,
                 "maxFramesToStableP95": 10,
             }
         }
         violations = evaluate_thresholds(report, rules)
-        self.assertEqual(len(violations), 3)
+        self.assertEqual(len(violations), 4)
         self.assertTrue(any("minExactMatch" in item for item in violations))
+        self.assertTrue(any("minStablePrecision" in item for item in violations))
         self.assertTrue(any("maxCer" in item for item in violations))
         self.assertTrue(any("maxLatencyP95Ms" in item for item in violations))
 

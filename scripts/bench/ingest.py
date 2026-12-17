@@ -25,6 +25,7 @@ from common import (
     BENCH_DIR,
     EXTRACTED_DIR,
     load_sources,
+    progress_bar,
     select_sources,
     sha256_file,
     write_json,
@@ -51,22 +52,6 @@ def _display(value: int) -> str:
             return f"{amount:.1f} {unit}"
         amount /= 1024
     return f"{value} B"
-
-
-def _make_bar(total: Optional[int], desc: str, quiet: bool):
-    from tqdm import tqdm
-
-    disable = quiet or not sys.stderr.isatty()
-    return tqdm(
-        total=total,
-        desc=desc,
-        unit="B",
-        unit_scale=True,
-        unit_divisor=1024,
-        disable=disable,
-        dynamic_ncols=True,
-        leave=True,
-    )
 
 
 def load_lock() -> Dict[str, Any]:
@@ -123,7 +108,7 @@ def _verify_file(
 def _hash_with_progress(path: Path, desc: str, quiet: bool) -> Tuple[int, str]:
     size = path.stat().st_size
     digest = __import__("hashlib").sha256()
-    with _make_bar(size, desc, quiet) as bar, path.open("rb") as handle:
+    with progress_bar(size, desc, quiet=quiet, unit="B", unit_scale=True) as bar, path.open("rb") as handle:
         while True:
             chunk = handle.read(CHUNK_SIZE)
             if not chunk:
@@ -238,7 +223,7 @@ def download_source(
                 total = int(response.headers["Content-Length"])
 
             bar_total = total
-            with _make_bar(bar_total, prefix, args.quiet) as bar:
+            with progress_bar(bar_total, prefix, quiet=args.quiet, unit="B", unit_scale=True) as bar:
                 if part_size:
                     bar.update(part_size)
                 with part.open(mode) as output:
@@ -382,15 +367,8 @@ def extract_source(dataset: Dict[str, Any], lock: Dict[str, Any], args: argparse
         total = len(entries)
         extracted = 0
         skipped = 0
-        from tqdm import tqdm
-
-        with tqdm(
-            total=total,
-            desc=f"extract {source_id}",
-            unit="file",
-            disable=args.quiet or not sys.stderr.isatty(),
-            dynamic_ncols=True,
-            leave=True,
+        with progress_bar(
+            total, f"extract {source_id}", quiet=args.quiet, unit="file"
         ) as bar:
             for info in entries:
                 relative = _strip_top_dir(info.filename)

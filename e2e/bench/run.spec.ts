@@ -37,6 +37,8 @@ interface PredictionLine {
   country: string;
   family: string;
   lastPreview: string;
+  predictedCountry?: string;
+  countryHypotheses?: string[];
 }
 
 interface BenchmarkOptions {
@@ -295,6 +297,8 @@ async function runOneFixture(
           confidence: number;
           isStable: boolean;
           timestamp: number;
+          country?: string;
+          hypotheses?: string[];
         }>;
         __benchStart?: number;
       };
@@ -308,6 +312,7 @@ async function runOneFixture(
         ? lastEvent.timestamp
         : start + fallbackTimeout;
       const lastPreviewEvent = [...events].reverse().find((event) => event.text);
+      const contextEvent = stableEvent ?? lastPreviewEvent;
       return {
         got: stableEvent?.text || '',
         lastPreview: lastPreviewEvent?.text || '',
@@ -316,6 +321,8 @@ async function runOneFixture(
         frames: stableEvent
           ? events.indexOf(stableEvent) + 1
           : events.length,
+        predictedCountry: contextEvent?.country || '',
+        countryHypotheses: contextEvent?.hypotheses || [],
       };
     },
     timeoutMs
@@ -338,6 +345,8 @@ async function runOneFixture(
     country: entry.country,
     family: entry.family,
     lastPreview: snapshot.lastPreview,
+    predictedCountry: snapshot.predictedCountry || undefined,
+    countryHypotheses: snapshot.countryHypotheses,
   };
 }
 
@@ -391,9 +400,15 @@ async function runBenchmark(
   const noSignalFrames = Number(process.env.BENCH_NO_SIGNAL_FRAMES || 4);
 
   const lines: PredictionLine[] = [];
+  const progressEvery = Math.max(
+    1,
+    Number(process.env.BENCH_PROGRESS_EVERY || 10)
+  );
+  const startedAt = Date.now();
   // Truncate output before appending so interrupted runs do not mix with old ones.
   fs.writeFileSync(options.outputPath, '', 'utf8');
-  for (const entry of entries) {
+  for (let index = 0; index < entries.length; index++) {
+    const entry = entries[index];
     const result = await runOneFixture(
       page,
       entry,
@@ -403,6 +418,21 @@ async function runBenchmark(
     );
     lines.push(result);
     fs.appendFileSync(options.outputPath, JSON.stringify(result) + '\n', 'utf8');
+    const processed = index + 1;
+    if (
+      processed === 1 ||
+      processed === entries.length ||
+      processed % progressEvery === 0
+    ) {
+      const percent = ((processed / entries.length) * 100).toFixed(1);
+      const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
+      const exact = entry.negative
+        ? !result.stable
+        : result.stable && result.got === entry.expected;
+      console.log(
+        `[bench] ${processed}/${entries.length} (${percent}%) ${entry.id} stable=${result.stable} exact=${exact} elapsed=${elapsed}s`
+      );
+    }
   }
   return lines;
 }

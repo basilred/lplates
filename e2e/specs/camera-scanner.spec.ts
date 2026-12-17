@@ -1,8 +1,35 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, Page } from '@playwright/test';
 import { AppPage } from '../pages/app.page';
 
 test.describe('Camera Scanner', () => {
   let appPage: AppPage;
+
+  const mockCamera = async (page: Page) => {
+    await page.addInitScript(() => {
+      const makeStream = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 520;
+        canvas.height = 112;
+        const context = canvas.getContext('2d');
+        context?.fillRect(0, 0, canvas.width, canvas.height);
+        return canvas.captureStream(30);
+      };
+      const mediaDevices = navigator.mediaDevices ?? {};
+      Object.defineProperty(mediaDevices, 'getUserMedia', {
+        configurable: true,
+        writable: true,
+        value: async () => makeStream(),
+      });
+      if (!navigator.mediaDevices) {
+        Object.defineProperty(navigator, 'mediaDevices', {
+          configurable: true,
+          value: mediaDevices,
+        });
+      }
+    });
+    await page.reload();
+    await page.locator('.Input-Scan').waitFor({ state: 'visible' });
+  };
 
   test.beforeEach(async ({ page }) => {
     appPage = new AppPage(page);
@@ -15,6 +42,41 @@ test.describe('Camera Scanner', () => {
     await expect(scanButton).toBeVisible();
   });
 
+  test('scanner works without OpenCV.js and does not request it', async ({ page }) => {
+    const opencvRequests: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/libs/opencv.js')) {
+        opencvRequests.push(request.url());
+      }
+    });
+    await page.route('**/libs/opencv.js', (route) => route.abort());
+    await mockCamera(page);
+    await page.goto('/');
+
+    await expect(page.locator('.Input-Scan')).toBeVisible();
+    await page.locator('.Input-Scan').click();
+    await expect(page.locator('.CameraScanner')).toBeVisible();
+    await expect(page.locator('.CameraScanner-Button')).toBeVisible();
+    expect(opencvRequests).toEqual([]);
+  });
+
+  test('scanner works offline without Tesseract CDN requests', async ({ page }) => {
+    const cdnRequests: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('cdn.jsdelivr.net') || request.url().includes('tesseract')) {
+        cdnRequests.push(request.url());
+      }
+    });
+    await page.route('**/cdn.jsdelivr.net/**', (route) => route.abort());
+    await mockCamera(page);
+    await page.goto('/');
+
+    await page.locator('.Input-Scan').click();
+    await expect(page.locator('.CameraScanner')).toBeVisible();
+    await expect(page.locator('.CameraScanner-Button')).toBeVisible();
+    expect(cdnRequests).toEqual([]);
+  });
+
   test('clicking scan plate button should open camera scanner overlay', async ({ page }) => {
     const scanButton = page.locator('.Input-Scan');
     await scanButton.click();
@@ -24,6 +86,7 @@ test.describe('Camera Scanner', () => {
   });
 
   test('close button should dismiss the scanner', async ({ page }) => {
+    await mockCamera(page);
     const scanButton = page.locator('.Input-Scan');
     await scanButton.click();
 
@@ -81,9 +144,36 @@ test.describe('Camera Scanner', () => {
     expect(results.some(r => r.includes('Moscow'))).toBeTruthy();
   });
 
+  test('captured OCR country context is passed to the lookup panel', async ({ page }) => {
+    await mockCamera(page);
+    await page.locator('.Input-Scan').click();
+    await expect(page.locator('.CameraScanner')).toBeVisible();
+    await page.evaluate(() => {
+      window.dispatchEvent(
+        new CustomEvent('__test_ocr_capture__', {
+          detail: {
+            plate: 'AA1122AX',
+            context: {
+              country: 'ua',
+              hypotheses: [
+                { country: 'ua', confidence: 0.99, priority: 20 },
+                { country: 'ru', confidence: 0.9, priority: 10 },
+              ],
+            },
+          },
+        })
+      );
+    });
+    await expect(page.locator('.CameraScanner')).not.toBeVisible();
+    await expect(page.getByRole('textbox')).toHaveValue('AA1122AX');
+    await page.waitForSelector('.List-Item');
+    await expect(page.locator('.List-Item').first()).toBeVisible();
+  });
+
   test('after scanner closes with captured plate, LookupPanel should be populated', async ({ page }) => {
     // This test verifies the integration path via App state
     // We mock the scan result by programmatically setting scannedPlate via React
+    await mockCamera(page);
 
     // Open scanner
     const scanButton = page.locator('.Input-Scan');
@@ -100,6 +190,7 @@ test.describe('Camera Scanner', () => {
   });
 
   test('manual capture button should be disabled during loading', async ({ page }) => {
+    await mockCamera(page);
     const scanButton = page.locator('.Input-Scan');
     await scanButton.click();
 

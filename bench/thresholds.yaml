@@ -7,6 +7,8 @@ thresholds:
   minExactMatch: 0.007
   minCountryTop1: 0.007
   minCountryTop3: 0.007
+  minStablePrecision: 0.5
+  maxWrongStableRate: 0.1
   maxCer: 0.99
   maxFalseStable: 0.05
   maxLatencyP95Ms: 5000
