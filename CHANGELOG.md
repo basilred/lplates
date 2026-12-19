@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.12.0](https://github.com/basilred/lplates/compare/v2.11.0...v2.12.0) (2026-12-19)
+
+
+### Features
+
+* harden OCR accuracy with corpus v2 and precision guard ([ad22ebf](https://github.com/basilred/lplates/commit/ad22ebf0be68d345714ca59100f5d4cd196ae76d))
+* harden OCR accuracy with corpus v2 and precision guard ([04e242a](https://github.com/basilred/lplates/commit/04e242a9cb454b20bf6b5b248a93792b87bd9e3d))
+
 ## [2.11.0](https://github.com/basilred/lplates/compare/v2.10.2...v2.11.0) (2026-12-17)
 
 ### Highlights
