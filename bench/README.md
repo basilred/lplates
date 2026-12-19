@@ -11,13 +11,16 @@
 |---|---|
 | `bench/sources.yaml` | Снапшоты открытых датасетов AUTO.RIA / Nomeroff-Net (CC BY 4.0) |
 | `bench/sources.lock` | Зафиксированные размер и sha256 архивов (trust-on-first-use) |
-| `bench/formats.yaml` | Декларативный реестр форматов RU / UA / BY / DE / CZ |
+| `bench/formats.yaml` | Декларативный реестр форматов RU / UA / BY / CZ |
 | `bench/corpus.yaml` | Seed, квоты, сложность, параметры ROI-рендера |
 | `bench/thresholds.yaml` | Пороги регрессии для `metrics.py` |
 | `bench/SOURCES.md` | Атрибуция и лицензия источников |
-| `bench/results/BASELINE.json` | Эталонный отчёт первого прогона (не перезаписывается) |
-| `bench/results/HISTORY.md` | Лента сохранённых прогонов |
-| `bench/results/runs/` | Отчёты всех прогонов (в git) |
+| `bench/results/BASELINE.json` | Эталонный отчёт первого прогона v1 (не перезаписывается) |
+| `bench/results/HISTORY.md` | Лента сохранённых прогонов v1 |
+| `bench/results/runs/` | Отчёты всех прогонов v1 (в git) |
+| `bench/results/v2/BASELINE.json` | Baseline corpus v2 (прежняя stage-4 модель) |
+| `bench/results/v2/HISTORY.md` | Лента прогонов corpus v2 |
+| `bench/results/v2/runs/` | Отчёты прогонов corpus v2 |
 | `bench/results/raw/` | Сырые `predictions.jsonl` и метаданные (в git не попадают) |
 | `scripts/bench/` | Python-инструментарий: ingest, нормализация, форматы, качество, выборка, метрики |
 | `e2e/bench/run.spec.ts` | Playwright-раннер по `manifest.json` |
@@ -77,7 +80,7 @@ python3 -m venv .venv-bench
 ## Сборка корпуса
 
 ```bash
-# Held-out eval: 300 кадров (RU 80, UA 80, EU 90 [DE/CZ], BY 30, негативы 20)
+# Held-out eval: 300 кадров (RU 80, UA 80, CZ 90, BY 30, негативы 20)
 .venv-bench/bin/python scripts/bench/build_corpus.py --split eval
 
 # Отдельный пул для будущего обучения (без пересечения групп номеров с eval)
@@ -99,7 +102,7 @@ python3 -m venv .venv-bench
 - пишет `manifest.json` с `manifestSha256`, `SOURCES.md` и counts по странам и
   сложности; при нехватке квот печатает предупреждения.
 
-Готовый eval-манифест: `~/.cache/lplates-bench/corpus/v1/manifest.json`.
+Готовый eval-манифест: `~/.cache/lplates-bench/corpus/v2/manifest.json` (corpus v2 без DE).
 `--limit N` обрезает манифест для быстрых smoke-прогонов (не для baseline).
 
 ## Запуск бенчмарка
@@ -136,7 +139,7 @@ latency (детекция/варп/распознавание). Это буде�
 метрик качества (latency/frames-to-stable считаются только по стабильным
 результатам).
 
-## Пайплайны этапов 1–4
+## Пайплайны этапов 1–6
 
 - **Этап 1 (`ts-fixed-roi+tesseract`)**: fixed ROI 520:112, TS-препроцессинг
   вместо OpenCV.js, text gate, Tesseract.
@@ -144,37 +147,59 @@ latency (детекция/варп/распознавание). Это буде�
   бинаризация, проекционная сегментация в полосу 520:112, Tesseract.
 - **Этап 3 (`ts-mini-cnn`)**: исправленная сегментация в глифы `32×32`,
   локальная mini-CNN на 36 классов `A–Z/0–9` без Tesseract/CDN, TS-реестр
-  форматов RU/UA/BY/DE/CZ и confidence/format guard для stable capture.
-  Модель обучается dev-only скриптами `scripts/ocr/export_charset.py` и
-  `scripts/ocr/train_mini_cnn.py` (прогресс по стадиям/эпохам) на train-пуле
-  этапа 0; веса лежат в `src/models/charMiniCnnModel.ts`.
+  форматов RU/UA/BY/CZ и confidence/format guard для stable capture.
 - **Этап 4 (`ts-mini-cnn-country`)**: ранжированные country-гипотезы
   прокидываются из OCR через `CameraScanner`/`App` в `LookupPanel`, парсер
   использует единый TS-реестр форматов, а benchmark пишет
   `predictedCountry`/`countryHypotheses` и считает country top-1/top-3 по ним
   (с fallback на реестр).
+- **Этап 5**: удаление мёртвых моделей/загрузок, уменьшение `dist`.
+- **Этап 6 (`ts-mini-cnn-v2`)**: DE выведена из реестра форматов, источников,
+  corpus v2 и обучения (квоты: RU 80, UA 80, CZ 90, BY 30, negatives 20).
+  Сегментация отделяет региональные цифры от нижней полосы страны/логотипа;
+  charset v2 экспортируется из полного non-DE train-пула (41 744 плашек,
+  337 906 глифов) и дополняется синтетикой `generate_synthetic_glyphs.py` для
+  отсутствующих/редких классов. Новая mini-CNN `3conv (16/32/48) + Dense128`
+  обучается с `plate_ids`/salted group split, калибровкой температуры и
+  conf matrix (`train_mini_cnn.py`), веса — в `src/models/charMiniCnnModel.ts`.
+  `plateDecoder.ts` делает вероятностный beam-декод с удалением 1–2 шумовых
+  глифов и визуальными заменами только в рамках RU/UA/BY/CZ; `useOCR`
+  использует precision-first guard с порогами, откалиброванными на validation
+  split (`calibrate_guard.py`). Метрики дополнены `glyphCountMatchRate`.
+  Field-test как формальный этап пропущен: ≤20 RU-фото используются только
+  как ручной sanity-check и не входят в метрику/gate/train.
+  Итог corpus v2 (`bench/results/v2/`): baseline stable precision 77.8%,
+  wrong-stable 16, false-stable 0; accuracy-v2 — stable precision **91.8%**,
+  wrong-stable **5**, false-stable **0**, country top-1 **32.9%** (+4.6 п.п.),
+  exact-match 20.0%, glyphCountMatchRate 7.1% (baseline-поле отсутствовало),
+  latency p50/p95 415/434 ms. Калибровка порогов — только на validation split
+  (`src/models/charMiniCnnModel.calibration.json`), eval для тюнинга не
+  использовался.
 
 ```bash
 # Smoke после изменения пайплайна
 npx playwright test -c playwright.bench.config.ts --grep smoke
 
-# Полный прогон и отчёт этапа 4
-npx playwright test -c playwright.bench.config.ts --grep "benchmark:"
+# Полный прогон и отчёт этапа 6 (corpus v2)
+BENCH_OUT=bench/results/raw/predictions.v2.jsonl \
+  npx playwright test -c playwright.bench.config.ts --grep "benchmark:"
 .venv-bench/bin/python scripts/bench/metrics.py \
-  --predictions bench/results/raw/predictions.jsonl \
-  --label stage-4 --stage 4 --pipeline-id ts-mini-cnn-country
+  --predictions bench/results/raw/predictions.v2.jsonl \
+  --manifest "$HOME/.cache/lplates-bench/corpus/v2/manifest.json" \
+  --label accuracy-v2 --stage 6 --pipeline-id ts-mini-cnn-v2 \
+  --report-dir bench/results/v2
 
-# Сравнение с baseline
-NEW=$(ls -t bench/results/runs/*__stage-4__*.json | head -1)
+# Сравнение с baseline v2
+NEW=$(ls -t bench/results/v2/runs/*__stage-6__*.json | head -1)
 .venv-bench/bin/python scripts/bench/metrics.py \
-  --compare bench/results/BASELINE.json --with "$NEW"
+  --compare bench/results/v2/BASELINE.json --with "$NEW"
 ```
 
-Отчёты этапов 1–2 сохранены в `HISTORY.md` (`ts-fixed-roi+tesseract` и
-`ts-segmented+tesseract`). Этап 4 (UI/межстрановой слой) остаётся следующим
-нереализованным этапом; этап 5 выполнен досрочно. Для этапа 3 дополнительно считаются
-`stablePrecision`, `wrongStableCount` и `wrongStableRate`; пороги
-`minStablePrecision`/`maxWrongStableRate` заданы в `bench/thresholds.yaml`.
+Отчёты v1 (включая этапы 1–5) сохранены в `bench/results/` и не
+перезаписываются. Для corpus v2 дополнительно считаются
+`stablePrecision`, `wrongStableCount`, `wrongStableRate` и
+`glyphCountMatchRate`; пороги `minStablePrecision`/`maxWrongStableRate`
+заданы в `bench/thresholds.yaml`.
 
 ## Метрики и отчёты
 
@@ -208,16 +233,13 @@ false-stable на негативах, latency p50/p95 и frames-to-stable p50/p9
 Пример таблицы сравнения и полная схема отчёта — в
 `openspec/changes/archive/2026-12-16-lpr-benchmark-harness/design.md`.
 
-## Ограничения этапа 0
+## Ограничения
 
-- **Текущий пайплайн распознаёт только российские номера.** `flexiblePattern` и
-  whitelist символов в `src/hooks/useOCR.ts` заточены под RU-формат, поэтому
-  baseline по UA/DE/CZ/BY ожидаемо пустой и не считается регрессией. Осмысленная
-  проверка этапа 0 и сравнение «до/после» — по RU-срезу; остальные страны уже
-  лежат в корпусе и станут основным сигналом этапов 4–5.
-- Field-test фотографии с телефона **не входят** в корпус: на текущий момент
-  доступны только российские номера, а корпус должен покрывать разные страны.
-  Их добавление запланировано на более поздний этап (только eval, никогда train).
+- **DE выведена из активного контура** начиная с corpus v2: формат удалён из
+  `bench/formats.yaml`, runtime-реестра, источников и обучения.
+- **Field-test не является этапом пайплайна.** Фотографии с телефона в корпус
+  не входят; ≤20 российских фото из личного архива допускаются только как
+  ручной sanity-check и не используются как метрика, gate или train.
 - Корпус строится из вырезанных кропов Nomeroff, поэтому `roi`-вариант имитирует
   рамку видоискателя, но не заменяет реальную съёмку. Абсолютные значения
   точности могут быть оптимистичнее реальных; важны относительные сравнения
@@ -235,7 +257,7 @@ false-stable на негативах, latency p50/p95 и frames-to-stable p50/p9
   проекционная сегментация символов и полоса 520:112; отчёт `stage-2` в
   `HISTORY.md`; распознавание всё ещё Tesseract + RU-only.
 - **Этап 3 (реализован, бывший 2):** локальная mini-CNN вместо Tesseract для
-  символов A–Z/0–9, TS-реестр форматов RU/UA/BY/DE/CZ, offline-инференс без
+  символов A–Z/0–9, TS-реестр форматов RU/UA/BY/CZ, offline-инференс без
   CDN, confidence/format guard; отчёт `stage-3` в `HISTORY.md`.
 - **Этап 4 (бывший 3):** страно-независимое распознавание в два слоя (символы +
   ранжированные гипотезы стран + консенсус кадров), интеграция с `LookupPanel`.

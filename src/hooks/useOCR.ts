@@ -1,8 +1,10 @@
 /// <reference types="vite/client" />
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { prepareVideoFrame } from '../utils/roiPreprocessor';
-import { recognizeGlyphs } from '../utils/charMiniCnn';
-import { getHypotheses, normalizePlateText, type CountryHypothesis } from '../utils/plateFormats';
+import { decodeGlyphSequence } from '../utils/plateDecoder';
+import { OCR_GUARD_THRESHOLDS } from '../utils/ocrConfig';
+import { selectConsensus, type ConsensusFrame } from '../utils/ocrConsensus';
+import type { CountryHypothesis } from '../utils/plateFormats';
 
 export interface OCRResult {
   text: string;
@@ -20,66 +22,11 @@ export interface OCRTestResultDetail {
   timestamp: number;
   country?: string;
   hypotheses?: string[];
+  glyphCount?: number;
 }
 
-interface FrameCandidate {
-  text: string;
-  conf: number;
-  minConf: number;
-  country?: string;
-}
-
-const CONSENSUS_THRESHOLD = 2;
 const MAX_BUFFER_SIZE = 30;
 const MAX_MISSED_FRAMES = 15;
-const MIN_AVG_CONFIDENCE = 0.45;
-const MIN_CHAR_CONFIDENCE = 0.15;
-
-const resolvePlateText = (
-  rawText: string,
-  chars: Array<{ char: string; confidence: number }>
-): { text: string; confidence: number; minConfidence: number } => {
-  const normalized = normalizePlateText(rawText);
-  const statsFor = (indices: number[]) => {
-    const kept = indices.map((index) => chars[index]).filter(Boolean);
-    if (kept.length === 0) return { confidence: 0, minConfidence: 0 };
-    return {
-      confidence: kept.reduce((sum, item) => sum + item.confidence, 0) / kept.length,
-      minConfidence: kept.reduce((min, item) => Math.min(min, item.confidence), 1),
-    };
-  };
-  const allIndices = normalized.split('').map((_, index) => index);
-  if (getHypotheses(normalized).length > 0) {
-    return { text: normalized, ...statsFor(allIndices) };
-  }
-
-  const evaluateDeletions = (deletions: number[]) => {
-    const deleteSet = new Set(deletions);
-    const keptIndices = allIndices.filter((index) => !deleteSet.has(index));
-    const candidate = keptIndices.map((index) => chars[index]?.char ?? '').join('');
-    if (!candidate || getHypotheses(candidate).length === 0) return null;
-    const stats = statsFor(keptIndices);
-    return { text: candidate, ...stats, score: stats.minConfidence + stats.confidence };
-  };
-
-  for (let count = 1; count <= 2; count++) {
-    let best: { text: string; confidence: number; minConfidence: number; score: number } | null = null;
-    const indices = allIndices;
-    const visit = (start: number, chosen: number[]) => {
-      if (chosen.length === count) {
-        const result = evaluateDeletions(chosen);
-        if (result && (!best || result.score > best.score)) best = result;
-        return;
-      }
-      for (let index = start; index < indices.length; index++) {
-        visit(index + 1, [...chosen, indices[index]]);
-      }
-    };
-    visit(0, []);
-    if (best) return best;
-  }
-  return { text: normalized, ...statsFor(allIndices) };
-};
 
 export const useOCR = (
   isActive: boolean,
@@ -90,8 +37,7 @@ export const useOCR = (
   const [lastResult, setLastResult] = useState<OCRResult | null>(null);
   const [previewResult, setPreviewResult] = useState<OCRResult | null>(null);
   const [initError] = useState<string | null>(null);
-
-  const resultsBufferRef = useRef<FrameCandidate[]>([]);
+  const resultsBufferRef = useRef<ConsensusFrame[]>([]);
   const missedFramesRef = useRef(0);
   const requestRef = useRef<number | null>(null);
   const lastProcessTimeRef = useRef<number>(0);
@@ -152,14 +98,14 @@ export const useOCR = (
     try {
       lastProcessTimeRef.current = time;
       const frame = prepareVideoFrame(video, viewfinderRef?.current ?? null);
-      if (frame && frame.glyphs.length >= 4) {
-        const recognition = recognizeGlyphs(frame.glyphs);
-        const resolved = resolvePlateText(recognition.text, recognition.chars);
-        const cleanText = resolved.text;
-        const confidence = resolved.confidence;
-        const minConfidence = resolved.minConfidence;
-        const hypotheses = getHypotheses(cleanText);
-        const country = hypotheses[0]?.country;
+      const glyphCount = frame?.glyphs.length ?? 0;
+      if (frame && glyphCount >= 4) {
+        const decoded = decodeGlyphSequence(frame.glyphs);
+        const cleanText = decoded.text;
+        const hypotheses = decoded.hypotheses;
+        const country = decoded.country ?? hypotheses[0]?.country;
+        const confidence = decoded.confidence;
+        const minConfidence = decoded.minConfidence;
 
         if (cleanText) {
           missedFramesRef.current = 0;
@@ -173,111 +119,49 @@ export const useOCR = (
           });
           resultsBufferRef.current.push({
             text: cleanText,
-            conf: confidence,
-            minConf: minConfidence,
+            confidence,
+            minConfidence,
+            margin: decoded.margin,
             country,
           });
-          if (resultsBufferRef.current.length > MAX_BUFFER_SIZE) {
-            resultsBufferRef.current.shift();
-          }
+          if (resultsBufferRef.current.length > MAX_BUFFER_SIZE) resultsBufferRef.current.shift();
 
-          const counts: Record<
-            string,
-            {
-              count: number;
-              sumConf: number;
-              minConf: number;
-              countryCounts: Record<string, number>;
-            }
-          > = {};
-          for (const candidate of resultsBufferRef.current) {
-            const entry = counts[candidate.text] ?? {
-              count: 0,
-              sumConf: 0,
-              minConf: 1,
-              countryCounts: {},
-            };
-            entry.count++;
-            entry.sumConf += candidate.conf;
-            entry.minConf = Math.min(entry.minConf, candidate.minConf);
-            if (candidate.country) {
-              entry.countryCounts[candidate.country] =
-                (entry.countryCounts[candidate.country] ?? 0) + 1;
-            }
-            counts[candidate.text] = entry;
-          }
-
-          const candidates = Object.keys(counts);
-          candidates.sort((a, b) => counts[b].count - counts[a].count);
-          const agreedCountryFor = (text: string): string | undefined => {
-            const entries = Object.entries(counts[text]?.countryCounts ?? {});
-            entries.sort((a, b) => b[1] - a[1]);
-            return entries.length > 0 && entries[0][1] >= CONSENSUS_THRESHOLD
-              ? entries[0][0]
-              : undefined;
-          };
-          const stableCandidate =
-            candidates.find((text) => {
-              const entry = counts[text];
-              const avg = entry.sumConf / entry.count;
-              return (
-                entry.count >= CONSENSUS_THRESHOLD &&
-                avg >= MIN_AVG_CONFIDENCE &&
-                entry.minConf >= MIN_CHAR_CONFIDENCE &&
-                getHypotheses(text).length > 0 &&
-                agreedCountryFor(text) !== undefined
-              );
-            }) ?? null;
-          const bestText = stableCandidate ?? candidates[0];
-          const bestInfo = counts[bestText];
-          const bestConfidence = bestInfo.sumConf / bestInfo.count;
-          const agreedCountry = stableCandidate ? agreedCountryFor(bestText) : undefined;
-          const rawHypotheses = getHypotheses(bestText);
-          const bestHypotheses = agreedCountry
-            ? [
-                ...rawHypotheses.filter((item) => item.country === agreedCountry),
-                ...rawHypotheses.filter((item) => item.country !== agreedCountry),
-              ]
-            : rawHypotheses;
-          const bestCountry = bestHypotheses[0]?.country;
-          const isStableMatch = stableCandidate !== null;
-          const countryList = bestHypotheses.map((item) => item.country);
+          const outcome = selectConsensus(resultsBufferRef.current, OCR_GUARD_THRESHOLDS)!;
+          const {
+            bestText,
+            isStable: isStableMatch,
+            confidence: bestConfidence,
+            country: bestCountry,
+            hypotheses: bestHypotheses,
+          } = outcome;
 
           emitTestResult({
             text: bestText,
             confidence: bestConfidence,
             isStable: isStableMatch,
             country: bestCountry,
-            hypotheses: countryList,
+            hypotheses: bestHypotheses.map((item) => item.country),
+            glyphCount,
           });
 
           if (isStableMatch) {
             setLastResult({
-              text: bestText,
-              confidence: bestConfidence,
-              isStable: true,
-              country: bestCountry,
-              hypotheses: bestHypotheses,
-              plateImage: frame.plateImage,
+              text: bestText, confidence: bestConfidence, isStable: true,
+              country: bestCountry, hypotheses: bestHypotheses, plateImage: frame.plateImage,
             });
           } else {
             setPreviewResult({
-              text: bestText,
-              confidence: bestConfidence,
-              isStable: false,
-              country: bestCountry,
-              hypotheses: bestHypotheses,
-              plateImage: frame.plateImage,
+              text: bestText, confidence: bestConfidence, isStable: false,
+              country: bestCountry, hypotheses: bestHypotheses, plateImage: frame.plateImage,
             });
             setLastResult(null);
           }
         } else {
-          emitTestResult({ text: '', confidence: 0, isStable: false });
-          if (missedFramesRef.current > 3) setPreviewResult(null);
+          emitTestResult({ text: '', confidence: 0, isStable: false, glyphCount });
           setLastResult(null);
         }
       } else {
-        emitTestResult({ text: '', confidence: 0, isStable: false });
+        emitTestResult({ text: '', confidence: 0, isStable: false, glyphCount });
         missedFramesRef.current++;
         if (missedFramesRef.current >= MAX_MISSED_FRAMES) {
           if (resultsBufferRef.current.length > 0) {
@@ -290,14 +174,10 @@ export const useOCR = (
         }
       }
     } catch (error) {
-      if (isActiveRef.current) {
-        console.error('OCR Process Error:', error);
-      }
+      if (isActiveRef.current) console.error('OCR Process Error:', error);
     }
 
-    if (isActiveRef.current) {
-      requestRef.current = requestAnimationFrame(processFrame);
-    }
+    if (isActiveRef.current) requestRef.current = requestAnimationFrame(processFrame);
   }, [emitTestResult, isOCRReady, videoRef, viewfinderRef]);
 
   useEffect(() => {

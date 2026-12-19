@@ -1,15 +1,16 @@
 # Regression gates for benchmark reports. Values are fractions 0..1 unless a
 # key ends with "Ms" (milliseconds) or "P95" under frames-to-stable (frames).
-# Stage 0 gates are tied to the accepted BASELINE.json (all-zero-ish detector
-# baseline); tighten them when a later stage improves the metrics.
+# Gates are tied to the accepted stage 6 accuracy-v2 report on corpus v2
+# (see bench/results/v2/); tighten them when a later stage improves metrics.
 schemaVersion: 1
 thresholds:
-  minExactMatch: 0.007
-  minCountryTop1: 0.007
-  minCountryTop3: 0.007
-  minStablePrecision: 0.5
-  maxWrongStableRate: 0.1
-  maxCer: 0.99
-  maxFalseStable: 0.05
-  maxLatencyP95Ms: 5000
-  maxFramesToStableP95: 30
+  minExactMatch: 0.18
+  minCountryTop1: 0.30
+  minCountryTop3: 0.30
+  minStablePrecision: 0.9
+  maxWrongStableRate: 0.025
+  maxCer: 0.80
+  maxFalseStable: 0.0
+  maxLatencyP95Ms: 2000
+  maxFramesToStableP95: 10
+  minGlyphCountMatchRate: 0.05

@@ -2,12 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { classifyPlate, getHypotheses, isSupportedPlate, normalizePlateText, parsePlateRegion } from './plateFormats';
 
 describe('plateFormats', () => {
-  it('ranks task examples for RU/UA/BY/CZ/DE', () => {
+  it('ranks task examples for RU/UA/BY/CZ and rejects retired DE', () => {
     expect(classifyPlate('AA1122AX')?.country).toBe('ua');
     expect(classifyPlate('A123BC77')?.country).toBe('ru');
     expect(classifyPlate('1234AB7')?.country).toBe('by');
     expect(classifyPlate('1A23456')?.country).toBe('cz');
-    expect(classifyPlate('BAB123')?.country).toBe('de');
+    expect(classifyPlate('BAB123')).toBeNull();
   });
 
   it('supports legacy UA format and normalized Cyrillic lookalikes', () => {
@@ -23,5 +23,6 @@ describe('plateFormats', () => {
     expect(parsePlateRegion('1234AB-7', 'by')).toBe('7');
     expect(parsePlateRegion('1A2 3456', 'cz')).toBe('A');
     expect(parsePlateRegion('BAB123', 'de')).toBeNull();
+    expect(classifyPlate('BAB123')).toBeNull();
   });
 });

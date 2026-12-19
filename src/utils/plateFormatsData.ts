@@ -52,16 +52,6 @@ export const PLATE_FORMAT_CONFIG: {
         "^\\d([A-Z])[\\dA-Z]\\d{4}$"
       ],
       "confidence": 0.96
-    },
-    "de": {
-      "name": "Germany",
-      "priority": 50,
-      "patterns": [
-        "^[A-Z]{1,3}[A-Z]{1,2}\\d{1,4}[EH]?$"
-      ],
-      "confidence": 0.9,
-      "minLength": 4,
-      "maxLength": 8
     }
   }
 };

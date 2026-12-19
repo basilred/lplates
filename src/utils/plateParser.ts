@@ -5,7 +5,6 @@ export interface IParsedCodes {
   ua?: string[];
   cz?: string[];
   by?: string[];
-  de?: string[];
   generic: string[];
 }
 

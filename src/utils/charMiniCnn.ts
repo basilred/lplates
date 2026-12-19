@@ -3,12 +3,22 @@ import type { Glyph } from './roiPreprocessor';
 
 const INPUT_SIZE = 32;
 const IMAGE_PIXELS = INPUT_SIZE * INPUT_SIZE;
+const CONV1 = 16;
+const CONV2 = 32;
+const CONV3 = 48;
+const DENSE1 = 128;
 
 export interface CharRecognition {
   classId: number;
   char: string;
   confidence: number;
   probabilities: Float32Array;
+}
+
+export interface CharTopClass {
+  classId: number;
+  char: string;
+  confidence: number;
 }
 
 export interface GlyphSequenceRecognition {
@@ -23,27 +33,21 @@ interface DecodedModel {
   conv1Bias: Float32Array;
   conv2Weight: Float32Array;
   conv2Bias: Float32Array;
+  conv3Weight: Float32Array;
+  conv3Bias: Float32Array;
   dense1Weight: Float32Array;
   dense1Bias: Float32Array;
   dense2Weight: Float32Array;
   dense2Bias: Float32Array;
 }
 
-const decodeQuantized = (
-  data: string,
-  scale: number,
-  count: number
-): Float32Array => {
+const decodeQuantized = (data: string, scale: number, count: number): Float32Array => {
   const binary = atob(data);
   const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index++) {
-    bytes[index] = binary.charCodeAt(index);
-  }
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
   const signed = new Int8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const result = new Float32Array(count);
-  for (let index = 0; index < count; index++) {
-    result[index] = signed[index] * scale;
-  }
+  for (let index = 0; index < count; index++) result[index] = signed[index] * scale;
   return result;
 };
 
@@ -53,13 +57,15 @@ const getModel = (): DecodedModel => {
   if (cachedModel) return cachedModel;
   const model = MINI_CNN_MODEL;
   cachedModel = {
-    conv1Weight: decodeQuantized(model.conv1.data, model.conv1.scale, 4 * 1 * 3 * 3),
+    conv1Weight: decodeQuantized(model.conv1.data, model.conv1.scale, CONV1 * 1 * 9),
     conv1Bias: Float32Array.from(model.biases.conv1),
-    conv2Weight: decodeQuantized(model.conv2.data, model.conv2.scale, 8 * 4 * 3 * 3),
+    conv2Weight: decodeQuantized(model.conv2.data, model.conv2.scale, CONV2 * CONV1 * 9),
     conv2Bias: Float32Array.from(model.biases.conv2),
-    dense1Weight: decodeQuantized(model.dense1.data, model.dense1.scale, 512 * 48),
+    conv3Weight: decodeQuantized(model.conv3.data, model.conv3.scale, CONV3 * CONV2 * 9),
+    conv3Bias: Float32Array.from(model.biases.conv3),
+    dense1Weight: decodeQuantized(model.dense1.data, model.dense1.scale, 4 * 4 * CONV3 * DENSE1),
     dense1Bias: Float32Array.from(model.biases.dense1),
-    dense2Weight: decodeQuantized(model.dense2.data, model.dense2.scale, 48 * 36),
+    dense2Weight: decodeQuantized(model.dense2.data, model.dense2.scale, DENSE1 * CHAR_CLASSES.length),
     dense2Bias: Float32Array.from(model.biases.dense2),
   };
   return cachedModel;
@@ -90,8 +96,7 @@ const conv3x3 = (
             for (let kx = 0; kx < 3; kx++) {
               const ix = x + kx - 1;
               if (ix < 0 || ix >= width) continue;
-              const inputIndex = (iy * width + ix) * inChannels + ic;
-              sum += input[inputIndex] * weight[kernel + ky * 3 + kx];
+              sum += input[(iy * width + ix) * inChannels + ic] * weight[kernel + ky * 3 + kx];
             }
           }
         }
@@ -140,9 +145,7 @@ const dense = (
   const output = new Float32Array(outSize);
   for (let j = 0; j < outSize; j++) {
     let sum = bias[j];
-    for (let i = 0; i < inSize; i++) {
-      sum += input[i] * weight[i * outSize + j];
-    }
+    for (let i = 0; i < inSize; i++) sum += input[i] * weight[i * outSize + j];
     if (applyRelu && sum < 0) sum = 0;
     output[j] = sum;
   }
@@ -161,9 +164,7 @@ const softmax = (logits: Float32Array): Float32Array => {
     output[index] = value;
     sum += value;
   }
-  for (let index = 0; index < output.length; index++) {
-    output[index] /= sum || 1;
-  }
+  for (let index = 0; index < output.length; index++) output[index] /= sum || 1;
   return output;
 };
 
@@ -173,25 +174,16 @@ export const recognizeGlyph = (pixels: Float32Array | Uint8Array): CharRecogniti
   }
   const model = getModel();
   const input = new Float32Array(IMAGE_PIXELS);
-  for (let index = 0; index < IMAGE_PIXELS; index++) {
-    input[index] = pixels[index] > 0 ? 1 : 0;
-  }
-  const conv1 = conv3x3(input, 32, 32, 1, model.conv1Weight, model.conv1Bias, 4, true);
-  const pool1 = maxPool2(conv1, 32, 32, 4);
-  const conv2 = conv3x3(
-    pool1.data,
-    pool1.height,
-    pool1.width,
-    4,
-    model.conv2Weight,
-    model.conv2Bias,
-    8,
-    true
-  );
-  const pool2 = maxPool2(conv2, pool1.height, pool1.width, 8);
-  const dense1 = dense(pool2.data, model.dense1Weight, model.dense1Bias, 48, true);
-  const dense2 = dense(dense1, model.dense2Weight, model.dense2Bias, CHAR_CLASSES.length, false);
-  const probabilities = softmax(dense2);
+  for (let index = 0; index < IMAGE_PIXELS; index++) input[index] = pixels[index] > 0 ? 1 : 0;
+  const conv1 = conv3x3(input, 32, 32, 1, model.conv1Weight, model.conv1Bias, CONV1, true);
+  const pool1 = maxPool2(conv1, 32, 32, CONV1);
+  const conv2 = conv3x3(pool1.data, pool1.height, pool1.width, CONV1, model.conv2Weight, model.conv2Bias, CONV2, true);
+  const pool2 = maxPool2(conv2, pool1.height, pool1.width, CONV2);
+  const conv3 = conv3x3(pool2.data, pool2.height, pool2.width, CONV2, model.conv3Weight, model.conv3Bias, CONV3, true);
+  const pool3 = maxPool2(conv3, pool2.height, pool2.width, CONV3);
+  const dense1 = dense(pool3.data, model.dense1Weight, model.dense1Bias, DENSE1, true);
+  const logits = dense(dense1, model.dense2Weight, model.dense2Bias, CHAR_CLASSES.length, false);
+  const probabilities = softmax(logits);
   let classId = 0;
   for (let index = 1; index < probabilities.length; index++) {
     if (probabilities[index] > probabilities[classId]) classId = index;
@@ -204,6 +196,20 @@ export const recognizeGlyph = (pixels: Float32Array | Uint8Array): CharRecogniti
   };
 };
 
+export const getTopClasses = (
+  probabilities: Float32Array,
+  count = 3
+): CharTopClass[] =>
+  Array.from(probabilities)
+    .map((confidence, classId) => ({
+      classId,
+      char: CHAR_CLASSES[classId] ?? '',
+      confidence,
+    }))
+    .filter((item) => item.char)
+    .sort((a, b) => b.confidence - a.confidence)
+    .slice(0, Math.max(0, count));
+
 export const recognizeGlyphs = (glyphs: Glyph[]): GlyphSequenceRecognition => {
   const chars = glyphs.map((glyph) => recognizeGlyph(glyph.pixels));
   const text = chars.map((item) => item.char).join('');
@@ -212,8 +218,6 @@ export const recognizeGlyphs = (glyphs: Glyph[]): GlyphSequenceRecognition => {
       ? chars.reduce((sum, item) => sum + item.confidence, 0) / chars.length
       : 0;
   const minConfidence =
-    chars.length > 0
-      ? chars.reduce((min, item) => Math.min(min, item.confidence), 1)
-      : 0;
+    chars.length > 0 ? chars.reduce((min, item) => Math.min(min, item.confidence), 1) : 0;
   return { text, confidence, minConfidence, chars };
 };

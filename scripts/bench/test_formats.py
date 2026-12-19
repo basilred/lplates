@@ -10,7 +10,6 @@ class FormatsRegistryTest(unittest.TestCase):
         self.assertEqual(match_country("A123BC77"), "ru")
         self.assertEqual(match_country("1234AB7", allowed=["by", "ru"]), "by")
         self.assertEqual(match_country("1A23456"), "cz")
-        self.assertEqual(match_country("BAB123"), "de")
 
     def test_hypotheses_are_ranked(self):
         hypotheses = classify_plate("AA1122AX")
@@ -19,15 +18,14 @@ class FormatsRegistryTest(unittest.TestCase):
         self.assertGreater(hypotheses[0]["confidence"], 0)
 
     def test_allowed_countries_filter(self):
-        self.assertIsNone(match_country("AA1122AX", allowed=["de", "cz"]))
+        self.assertIsNone(match_country("AA1122AX", allowed=["cz"]))
         self.assertEqual(
-            classify_plate("1AB2345", allowed=["de", "cz"])[0]["country"], "cz"
+            classify_plate("1AB2345", allowed=["cz"])[0]["country"], "cz"
         )
 
     def test_invalid_labels(self):
         for value in ["", "1234567", "ABC", "A1234BC", "12-34-AB"]:
             self.assertFalse(is_valid_for_country(value, "ua"), value)
-        self.assertFalse(is_valid_for_country("AA1122AX", "de"))
 
     def test_ru_formats_and_by_not_confused(self):
         for value in ["A123BC77", "AB123477", "1234AB77", "AB12377", "A123477", "AB123A77"]:

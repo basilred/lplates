@@ -43,7 +43,7 @@ from selection import build_train_pool, select_eval_candidates
 
 LOCK_PATH = BENCH_DIR / "sources.lock"
 CORPUS_CONFIG_PATH = BENCH_DIR / "corpus.yaml"
-COUNTRY_ORDER = ["ru", "ua", "de", "cz", "by", "negative"]
+COUNTRY_ORDER = ["ru", "ua", "cz", "by", "negative"]
 
 
 def _evaluate_record(task: Tuple[str, Dict[str, Any]]) -> Dict[str, Any]:
